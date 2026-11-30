@@ -96,8 +96,8 @@ const monthEnd = month => {
 };
 const capital = text => text.replace(/^./, c => c.toUpperCase());
 const today = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
-const SECTION_TITLES = { purchases: 'Compras del mes', repairs: 'Equipos en mantenimiento con proveedor', reassignments: 'Reasignaciones entre empleados en proyectos', disposals: 'Bajas' };
-const SUMMARY = { purchases: 'Compras', repairs: 'Reparaciones', reassignments: 'Reasignaciones', disposals: 'Bajas' };
+const SECTION_TITLES = { purchases: 'Compras del mes', repairs: 'Equipos en mantenimiento con proveedor', reassignments: 'Reasignaciones entre empleados en proyectos', disposals: 'Solicitudes de baja', authorized: 'Bajas autorizadas' };
+const SUMMARY = { purchases: 'Compras', repairs: 'Reparaciones', reassignments: 'Reasignaciones', disposals: 'Solicitudes de baja', authorized: 'Bajas autorizadas' };
 
 export function documentXml(model, { month, signer = '', role = '', issued = today() }) {
   const label = monthLabel(month);
@@ -111,11 +111,11 @@ export function documentXml(model, { month, signer = '', role = '', issued = tod
     ]),
     para(run('A través de este reporte se comunican a Auditoría Interna los movimientos mensuales del proceso de TI sobre computadores (laptops y CPU), así como las novedades del mes.', { color: INK }),
       { align: 'both', before: 400, after: 360 }),
-    summaryTable(SECTIONS.map(([key]) => [String(model[key].length), SUMMARY[key]])) + SPACER,
+    summaryTable(SECTIONS.map(([key]) => [String(model[key]?.length ?? 0), SUMMARY[key]])) + SPACER,
   ];
   SECTIONS.forEach(([key, , , empty], index) => {
     blocks.push(para(run(`${index + 1}. ${SECTION_TITLES[key]}`), { style: 'Heading1' }));
-    blocks.push(model[key].length ? table(COLUMNS[key], model[key]) + SPACER :
+    blocks.push(model[key]?.length ? table(COLUMNS[key], model[key]) + SPACER :
       para(run(`${empty} ${label}.`, { italic: true, color: MUTED, size: 18 }), { extra: `<w:shd w:val="clear" w:color="auto" w:fill="${TINT}"/><w:pBdr><w:top w:val="single" w:sz="4" w:space="6" w:color="${TINT}"/><w:bottom w:val="single" w:sz="4" w:space="6" w:color="${TINT}"/></w:pBdr>`, after: 0 }) + SPACER);
   });
   blocks.push(para(run(`${SECTIONS.length + 1}. Novedades del mes`), { style: 'Heading1' }));

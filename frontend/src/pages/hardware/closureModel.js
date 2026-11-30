@@ -44,6 +44,7 @@ export function closureRows(data, manual = {}) {
       ...row, previousProject: projectName(row.previousProject), project: projectName(row.project),
     })),
     disposals: (data?.disposals || []).map(row => ({ ...row, lastProject: projectName(row.lastProject) })),
+    authorized: (data?.authorized || []).map(row => ({ ...row, lastProject: projectName(row.lastProject) })),
     notes: manual.notes || '',
   };
 }
@@ -66,9 +67,14 @@ export const COLUMNS = {
     ['previousProject', 'Proy. previo'], ['name', 'Usuario actual'], ['project', 'Proy. actual'],
   ],
   disposals: [
-    ['type', 'Equipo'], ['code', 'Código'], ['brand', 'Marca'], ['location', 'Ubic. actual'], ['requestedBy', 'Responsable baja'],
-    ['date', 'Fecha baja', r => shortDate(r.date)], ['reason', 'Motivo baja'], ['note', 'Observación'], ['lastName', 'Últ. custodio'],
-    ['lastProject', 'Último proyecto'], ['purchaseDate', 'Fecha compra', r => shortDate(r.purchaseDate)],
+    ['type', 'Equipo'], ['code', 'Código'], ['brand', 'Marca'], ['location', 'Ubic. actual'], ['requestedBy', 'Solicitado por'],
+    ['date', 'Fecha solicitud', r => shortDate(r.date)], ['state', 'Estado'], ['reason', 'Motivo baja'], ['note', 'Observación'],
+    ['lastName', 'Últ. custodio'], ['lastProject', 'Último proyecto'], ['purchaseDate', 'Fecha compra', r => shortDate(r.purchaseDate)],
+  ],
+  authorized: [
+    ['type', 'Equipo'], ['code', 'Código'], ['brand', 'Marca'], ['requestDate', 'Fecha solicitud', r => shortDate(r.requestDate)],
+    ['authorizedAt', 'Fecha autorización', r => shortDate(r.authorizedAt)], ['authorizedBy', 'Autorizado por'], ['reason', 'Motivo baja'],
+    ['lastName', 'Últ. custodio'], ['lastProject', 'Último proyecto'], ['purchaseDate', 'Fecha compra', r => shortDate(r.purchaseDate)],
   ],
 };
 
@@ -76,7 +82,8 @@ export const SECTIONS = [
   ['purchases', 'Compras', 'COMPRAS EN EL MES', 'No existieron compras de computadores en el mes de'],
   ['repairs', 'Reparaciones', 'EQUIPOS EN MANTENIMIENTO - PROVEEDOR', 'No existieron equipos en reparación con proveedor en el mes de'],
   ['reassignments', 'Reasignaciones', 'REASIGNACIONES ENTRE EMPLEADOS EN PROYECTOS', 'No existieron reasignaciones en el mes de'],
-  ['disposals', 'Bajas', 'BAJAS', 'No existieron bajas en el mes de'],
+  ['disposals', 'Solicitudes de baja', 'SOLICITUDES DE BAJA', 'No existieron solicitudes de baja en el mes de'],
+  ['authorized', 'Bajas autorizadas', 'BAJAS AUTORIZADAS', 'No existieron bajas autorizadas en el mes de'],
 ];
 
 export const cell = (row, column) => String(column[2] ? column[2](row) : row[column[0]] ?? '');

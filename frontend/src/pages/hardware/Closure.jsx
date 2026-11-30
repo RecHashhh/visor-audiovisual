@@ -11,7 +11,8 @@ const HELP = {
   purchases: 'Laptops y CPU con fecha de compra en el mes (RIP_TIC).',
   repairs: 'Equipos asignados a un proveedor (RUC) en RIP_TIC con uso «Envío a reparación». Motivo, tiempo estimado, estado y costo los completa TI aquí. Si un equipo se envió sin cambiar su custodia, agrégalo como reparación no registrada.',
   reassignments: 'Cambios de custodio entre personas en el mes. No cuenta los pasos por bodega (BTI01/BTI02), por personal de TI ni por un proveedor.',
-  disposals: 'Solicitudes de baja de laptops y CPU registradas en el mes (RIP_TIC), con su estado de aprobación.',
+  disposals: 'Solicitudes de baja de laptops y CPU registradas en el mes (RIP_TIC), con su estado. Para TI el equipo ya no está disponible, pero no se recicla hasta que se autorice.',
+  authorized: 'Bajas aprobadas en el mes (hoy por Auditoría) en RIP_TIC: fecha y usuario de la autorización.',
 };
 
 // Una fila de reparación editable: guarda al salir de un campo si algo cambió.
@@ -133,7 +134,7 @@ export default function Closure({ canEdit }) {
     {data?.stale && <div className="alert" role="status">RIP_TIC no respondió: se muestra lo guardado el {shortDate(data.generatedAt)}.</div>}
     {loading && <div role="status" aria-label={`Leyendo RIP_TIC de ${monthLabel(month)}`} className="hw-closure-skeleton">
       {[0, 1, 2, 3, 4].map(i => <span key={i} />)}<small>Leyendo RIP_TIC… puede tardar unos segundos</small></div>}
-    {!loading && data && ['purchases', 'reassignments', 'disposals'].includes(section) &&
+    {!loading && data && ['purchases', 'reassignments', 'disposals', 'authorized'].includes(section) &&
       <Table key={`${section}-${month}`} title={`${monthLabel(month)}`} rows={model[section]} filename={`cierre-${section}-${month}`}
         columns={COLUMNS[section]} fill />}
     {!loading && data && section === 'repairs' && <>
