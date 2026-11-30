@@ -12,6 +12,7 @@ import { typeLabel } from './hardware/v3Metrics';
 import LicenseInventory from './hardware/LicenseInventory.jsx';
 import Closure from './hardware/Closure.jsx';
 import { useEffect, useRef, useState } from 'react';
+import { useLocation, useOutletContext } from 'react-router-dom';
 import { api } from '../utils/api';
 import Help from '../components/Help';
 import PeriodControl from './hardware/PeriodControl';
@@ -45,6 +46,7 @@ function initialPeriod(snapshot) {
 
 export default function HardwarePage() {
   const { me } = useAuthz();
+  const { setConfigDirty } = useOutletContext();
   const [snapshot, setSnapshot] = useState(null);
   const [busy, setBusy] = useState(true);
   const [error, setError] = useState('');
@@ -71,6 +73,9 @@ export default function HardwarePage() {
   // Acceso por empresa o proyecto: el servidor ya entrega solo sus equipos; aquí se acotan pestañas y acciones.
   const scope = me?.hardwareScope || null;
   const hardwareAdmin = Boolean(me?.caps?.manageAccess || me?.caps?.hardwareAdmin);
+  // El engranaje de la barra superior (junto a «Módulos») abre la configuración con ?config.
+  const location = useLocation();
+  const configMode = hardwareAdmin && !scope && new URLSearchParams(location.search).has('config');
   const tabs = scope ? TABS.filter(([key]) => scope.tabs?.includes(key)) : TABS;
   const firstTab = tabs[0]?.[0] || 'resumen';
   const tabHidden = Boolean(scope) && !tabs.some(([key]) => key === tab);
@@ -97,7 +102,7 @@ export default function HardwarePage() {
         setPrices(next.licensePrices);
       }
       if (personal.status === 'fulfilled') setViews(hardwareViews(personal.value));
-      setPreferencesReady(settings.status === 'fulfilled' && personal.status === 'fulfilled');
+      setPreferencesReady(settings.status === 'fulfilled');
       setError(results.filter(result => result.status === 'rejected')
         .map(result => result.reason.message).join(' · '));
       setBusy(false);
@@ -167,7 +172,8 @@ export default function HardwarePage() {
       setFilter(null);
       if (patch.groupCompanies) setCompany('');
       if (patch.equipmentTypes) setType('');
-    } catch (failure) { setError(failure.message); }
+      return result;
+    } catch (failure) { setError(failure.message); return null; }
     finally { setSaving(false); }
   };
 
@@ -271,7 +277,7 @@ export default function HardwarePage() {
   const visibleCards = (model.cards[tab] || []).filter(config => hasChartData(config, data, period));
   const cardCount = visibleCards.reduce((cells, config) => cells + (config.wide && cardCols > 1 ? 2 : 1), 0);
   const cardRows = Math.max(1, Math.ceil(cardCount / cardCols));
-  const fitCards = !!snapshot && !['explorar', 'config'].includes(tab) && (tab === 'resumen' || viewMode === 'charts') &&
+  const fitCards = !!snapshot && tab !== 'explorar' && !configMode && (tab === 'resumen' || viewMode === 'charts') &&
     cardCols > 1 && !(tab === 'resumen' && views.length);
   const cardsHeight = useFit(cardsRef, fitCards, cardRows * 200 + (cardRows - 1) * 12,
     [tab, viewMode, cardCount, cardCols, company, type, period, filter, busy]);
@@ -296,7 +302,7 @@ export default function HardwarePage() {
 
   return <div className="hw-page">
     <div className="hw-toolbar">
-      <h1>{tab === 'config' ? 'Configuración de Hardware' : 'Hardware'}</h1>
+      <h1>Hardware</h1>
       {snapshot && <span className="hw-date">Foto al {dateLabel(snapshot.generatedAt)}</span>}
       {!scope && <>
         <button type="button" className="btn" disabled={busy} onClick={() => update()}>
@@ -308,22 +314,13 @@ export default function HardwarePage() {
         <input className="hw-file" type="file" accept=".xlsx" ref={upload}
           aria-label="Cargar nómina Excel" onChange={event => update(event.target.files?.[0])} />
       </>}
-      {hardwareAdmin && !scope && <button type="button" className="btn hw-gear"
-        aria-pressed={tab === 'config'} disabled={!preferencesReady}
-        onClick={() => { setTab(tab === 'config' ? 'resumen' : 'config'); setFilter(null); }}>
-        <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="1.8"
-          strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-          <circle cx="12" cy="12" r="3" />
-          <path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z" />
-        </svg>
-        {tab === 'config' ? 'Volver al tablero' : 'Configuración'}
-      </button>}
     </div>
     {error && <div role="alert" className="alert">{error}</div>}
-    {snapshot && tab === 'config' && <HardwareConfig groups={groups} items={snapshot.items || []}
-      skus={data.licenseStock || []} saving={saving} onSave={saveSettings}
+    {configMode && <HardwareConfig ready={preferencesReady && Boolean(snapshot)} groups={groups} items={snapshot?.items || []}
+      loadError={!busy ? error : ''} onDirtyChange={setConfigDirty}
+      people={snapshot?.coverage?.people || []} skus={data.licenseStock || []} saving={saving} onSave={saveSettings}
       settings={{ excludedPositions: positions, licensePrices: prices, groupCompanies, invoiceCompanies, equipmentTypes }} />}
-    {snapshot && tab !== 'config' && <>
+    {snapshot && !configMode && <>
       <div className="hw-toolbar hw-filters">
         {fixedCompany ? <span className="hw-fixed-company">Empresa <b>{fixedCompany.shortName}</b></span> : <label>
           Empresa
@@ -449,7 +446,7 @@ export default function HardwarePage() {
         </div>
       </section>}
     </>}
-    {!snapshot && !busy && <p className="hw-empty">
+    {!snapshot && !busy && !configMode && <p className="hw-empty">
       Aún no hay foto. Actualiza ahora y carga la nómina del mes.
     </p>}
   </div>;

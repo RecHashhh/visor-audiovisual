@@ -3,7 +3,8 @@ import { filterOptions, matchRange } from './searchSelectUtils.mjs';
 import './SearchSelect.css';
 
 export default function SearchSelect({ options, value, onChange, multiple = false,
-  disabled = false, placeholder = 'Buscar…', 'aria-label': ariaLabel }) {
+  disabled = false, placeholder = 'Buscar…', emptyLabel = 'Todos', 'aria-label': ariaLabel,
+  'aria-describedby': ariaDescribedBy, 'aria-invalid': ariaInvalid }) {
   const id = useId();
   const host = useRef(null);
   const input = useRef(null);
@@ -82,6 +83,7 @@ export default function SearchSelect({ options, value, onChange, multiple = fals
     </div>}
     <button ref={trigger} type="button" className="ss-control" role="combobox"
       aria-label={ariaLabel} aria-expanded={open} aria-haspopup="listbox"
+      aria-describedby={ariaDescribedBy} aria-invalid={ariaInvalid}
       aria-controls={`${id}-list`} disabled={disabled}
       onClick={() => open ? close() : expand()}
       onKeyDown={event => {
@@ -90,7 +92,7 @@ export default function SearchSelect({ options, value, onChange, multiple = fals
           event.preventDefault(); expand(event.key.trim());
         }
       }}>
-      <span>{multiple ? selected.length ? `${selected.length} seleccionados` : 'Todos' :
+      <span>{multiple ? selected.length ? `${selected.length} seleccionados` : emptyLabel :
         options.find(option => option.value === value)?.label ?? placeholder}</span>
       <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true">
         <path d="m4 6 4 4 4-4" fill="none" stroke="currentColor" strokeWidth="1.6" />

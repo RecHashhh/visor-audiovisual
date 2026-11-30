@@ -1187,6 +1187,7 @@ label.btn-sm { display: inline-flex; align-items: center; }
 }
 .icon-btn svg { width: 16px; height: 16px; }
 .icon-btn:hover { border-color: var(--accent); color: var(--accent); background: var(--accent-bg); }
+.icon-btn-active { border-color: var(--accent); color: var(--accent); background: var(--accent-bg); }
 .icon-btn-danger:hover { border-color: var(--red); color: var(--red); background: var(--red-bg); }
 
 /* ── WEEK LIST ──────────────────────────────────────────── */
@@ -2856,7 +2857,14 @@ textarea.field-input { resize: vertical; min-height: 60px; font-family: var(--fo
 @media (hover: none) { .tile-del { opacity: 1; } }
 
 /* Módulo propio (Hardware): ancho completo sin menú lateral */
-.shell.shell-module { grid-template-columns: 1fr; }
+.shell.shell-module { grid-template-columns: minmax(0, 1fr); }
+.shell-module .shell-main { min-width: 0; }
 .topbar-module { display: flex; align-items: center; gap: 12px; min-width: 0; }
 .topbar-module img { height: 26px; width: auto; }
 .topbar-module span { padding-left: 12px; border-left: 1px solid var(--border); font-size: 13px; font-weight: 600; color: var(--text-dim); white-space: nowrap; }
+@media (max-width: 640px) {
+  .shell-module .shell-main { grid-template-rows: auto 1fr; }
+  .shell-module .topbar { flex-wrap: wrap; height: auto; gap: 10px; padding: 12px 16px; }
+  .shell-module .topbar-sep { display: none; }
+  .shell-module .topbar-user { flex-wrap: wrap; margin-left: auto; }
+}

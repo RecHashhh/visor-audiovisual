@@ -8,7 +8,7 @@ function currentTheme() {
   return document.documentElement.getAttribute('data-theme') === 'dark' ? 'dark' : 'light'
 }
 
-export default function TopBar({ onMenuClick, title }) {
+export default function TopBar({ onMenuClick, title, settings, mayLeave = () => true }) {
   const { accounts } = useMsal()
   const user = accounts[0]
   const initials = user?.name?.split(' ').map(n => n[0]).slice(0,2).join('') || 'U'
@@ -35,7 +35,20 @@ export default function TopBar({ onMenuClick, title }) {
       </button>}
       <div className="topbar-sep" />
       <div className="topbar-user">
-        <Link className="btn btn-ghost" to="/">Módulos</Link>
+        <Link className="btn btn-ghost" to="/" onClick={event => { if (!event.defaultPrevented && !mayLeave()) event.preventDefault() }}>Módulos</Link>
+        {settings && <Link
+          className={`icon-btn${settings.active ? ' icon-btn-active' : ''}`}
+          to={settings.href}
+          onClick={event => { if (!event.defaultPrevented && !mayLeave()) event.preventDefault() }}
+          aria-label={settings.active ? 'Volver al tablero' : 'Configuración'}
+          aria-current={settings.active ? 'page' : undefined}
+          title={settings.active ? 'Volver al tablero' : 'Configuración'}
+        >
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round">
+            <circle cx="12" cy="12" r="3" />
+            <path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z" />
+          </svg>
+        </Link>}
         {!title && <button
           type="button"
           className="icon-btn"
@@ -68,7 +81,7 @@ export default function TopBar({ onMenuClick, title }) {
         </button>
         <span>{user?.username || user?.name}</span>
         <div className="topbar-avatar">{initials}</div>
-        <button className="btn-logout" onClick={requestLogout}>
+        <button className="btn-logout" onClick={() => { if (mayLeave()) requestLogout() }}>
           Salir
         </button>
       </div>

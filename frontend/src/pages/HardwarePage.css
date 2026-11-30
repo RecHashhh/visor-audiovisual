@@ -113,32 +113,7 @@
 .hw-company-rows { max-height: 40vh; overflow-y: auto; }
 .hw-dialog { max-height: 90vh; overflow-y: auto; box-sizing: border-box; }
 .hw-dialog > label { display: block; margin: 12px 0; }
-/* Engranaje: Configuración de Hardware, paneles dentro de la página (sin ventanas emergentes). */
-.hw-gear { display: inline-flex; align-items: center; gap: 6px; margin-left: auto; }
-.hw-gear[aria-pressed="true"] { background: var(--accent-bg); }
-.hw-config { display: flex; flex-direction: column; gap: 12px; margin-top: 8px; }
-.hw-config-panel { max-width: 980px; }
-.hw-config-panel h2 { font-size: 16px; margin: 4px 0 6px; }
-.hw-config-panel > p { font-size: 13px; margin: 0 0 10px; }
-.hw-config-panel .hw-company-rows { max-height: 55vh; overflow-y: auto; }
-.hw-config-panel textarea { width: 100%; max-width: 520px; box-sizing: border-box; background: var(--bg2); color: var(--text); padding: 10px; margin: 8px 0 12px; }
-.hw-type-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 6px 16px; margin: 8px 0 14px; font-size: 13px; }
-.hw-type-grid label, .hw-access-tabs label { display: flex; align-items: center; gap: 6px; }
-.hw-type-grid small { color: var(--text-dim); font-variant-numeric: tabular-nums; }
-.hw-access-rules { display: flex; flex-direction: column; gap: 10px; margin-bottom: 10px; }
-.hw-access-rule { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 8px 12px; align-items: end;
-  border: 1px solid var(--border); border-radius: var(--radius); padding: 10px 12px; }
-.hw-access-rule legend, .hw-access-tabs legend { font-size: 12px; font-weight: 600; padding: 0 4px; }
-.hw-access-rule label { display: flex; flex-direction: column; gap: 4px; font-size: 12px; }
-.hw-access-rule > button { justify-self: start; }
-.hw-access-tabs { display: flex; flex-wrap: wrap; gap: 6px 16px; margin: 14px 0 10px; border: 1px solid var(--border);
-  border-radius: var(--radius); padding: 8px 12px; font-size: 13px; }
 .hw-fixed-company { font-size: 13px; }
-.hw-invoice-table { width: 100%; border-collapse: collapse; font-size: 12px; }
-.hw-invoice-table th { position: sticky; top: 0; background: var(--bg); text-align: left; font-weight: 600; }
-.hw-invoice-table th, .hw-invoice-table td { padding: 6px 8px; border-bottom: 1px solid var(--border); white-space: nowrap; }
-.hw-invoice-table td:nth-child(3), .hw-invoice-table td:nth-child(4) { text-align: right; font-variant-numeric: tabular-nums; }
-.hw-invoice-table td:nth-child(5) { white-space: normal; color: var(--text-dim); }
 .hw-license-status { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 16px; margin: 12px 0; padding: 10px 12px; background: var(--accent-bg); border: 1px solid var(--border); border-radius: var(--radius); font-size: 12px; }
 .hw-license-inventory { display: grid; grid-template-columns: minmax(0, 1fr); min-width: 0; margin: 12px 0 16px; border: 1px solid var(--border); border-radius: 8px; overflow: hidden; background: var(--bg2); }
 .hw-license-inventory > header { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; padding: 12px 14px; }

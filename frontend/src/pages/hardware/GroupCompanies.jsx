@@ -1,46 +1,82 @@
 import { useState } from 'react';
 import SearchSelect from '../../components/SearchSelect';
-import { companyRecords } from './companies.mjs';
+import { ConfigPanel, keyedRows, useDraft, withoutKeys } from './configKit';
+import { CONSORTIUM_COMPANIES, companyMatch, companyRecords } from './companies.mjs';
 
-export default function GroupCompanies({ companies, items, onSave, saving }) {
-  const [rows, setRows] = useState(companies.map(row => ({ ...row })));
+const validRuc = ruc => /^\d{13}$/.test(ruc);
+
+export default function GroupCompanies({ companies, items, onSave, saving, onDirtyChange }) {
+  const [rows, setRows, dirty, discard] = useDraft(companies, onDirtyChange, keyedRows);
   const [ruc, setRuc] = useState('');
   const [shortName, setShortName] = useState('');
-  const known = [...new Map(items.flatMap(companyRecords).filter(row => row.ruc.length === 13)
-    .map(row => [row.ruc, row])).values()];
-  const valid = rows.every(row => /^\d{13}$/.test(row.ruc) && row.shortName.trim() && row.shortName.trim().length <= 80) &&
-    new Set(rows.map(row => row.ruc)).size === rows.length &&
-    new Set(rows.map(row => row.shortName.trim().toLocaleLowerCase('es'))).size === rows.length;
-  return <section className="hw-config-panel" aria-labelledby="group-companies-title">
-      <h2 id="group-companies-title">Empresas del grupo</h2>
-      <p>El RUC identifica a la empresa. El nombre corto se usa en filtros y gráficos.</p>
-      <div className="hw-company-rows">
-        {rows.map((row, index) => <div className="hw-toolbar" key={index}>
-          <input aria-label={`RUC de empresa ${index + 1}`} value={row.ruc} maxLength={13}
-            onChange={event => setRows(rows.map((item, i) => i === index ? { ...item, ruc: event.target.value } : item))} />
-          <input aria-label={`Nombre corto de empresa ${index + 1}`} value={row.shortName} maxLength={80}
-            onChange={event => setRows(rows.map((item, i) => i === index ? { ...item, shortName: event.target.value } : item))} />
-          <button type="button" className="btn" disabled={saving}
-            onClick={() => setRows(rows.filter((_, i) => i !== index))}>Quitar</button>
-        </div>)}
-      </div>
-      <label>Buscar empresa registrada
-        <SearchSelect aria-label="Buscar empresa registrada" value={ruc}
-          options={known.map(row => ({ value: row.ruc, label: `${row.name} · ${row.ruc}` }))}
+  const records = items.flatMap(companyRecords);
+  const known = [...new Map(records.filter(row => row.ruc.length === 13).map(row => [row.ruc, row])).values()]
+    .filter(row => !rows.some(group => group.ruc === row.ruc));
+  const groups = [...rows, ...CONSORTIUM_COMPANIES];
+  const counts = new Map();
+  for (const item of items) for (const group of new Set(companyRecords(item).map(record => companyMatch(record, groups)?.ruc).filter(Boolean)))
+    counts.set(group, (counts.get(group) || 0) + 1);
+  const unmatched = items.filter(item => !companyRecords(item).some(record => companyMatch(record, groups))).length;
+  const rowProblem = (row, index) => !validRuc(row.ruc) ? 'El RUC debe tener 13 dígitos' :
+    !row.shortName.trim() ? 'Escribe un nombre corto' :
+      rows.findIndex(other => other.ruc === row.ruc) !== index ? 'RUC repetido' :
+        rows.findIndex(other => other.shortName.trim().toLowerCase() === row.shortName.trim().toLowerCase()) !== index ? 'Nombre repetido' : '';
+  const problems = rows.map(rowProblem);
+  const rucProblem = (row, index) => !validRuc(row.ruc) || rows.findIndex(other => other.ruc === row.ruc) !== index;
+  const invalid = problems.some(Boolean);
+  const set = (index, patch) => setRows(rows.map((row, i) => i === index ? { ...row, ...patch } : row));
+  const canAdd = validRuc(ruc) && shortName.trim() && !rows.some(row => row.ruc === ruc) && rows.length < 100;
+
+  return <ConfigPanel id="empresas" title="Empresas del grupo"
+    description="El RUC identifica a la empresa y el nombre corto se usa en filtros, gráficos y accesos. Los consorcios no tienen RUC en RIP_TIC: se reconocen por el proyecto."
+    stats={[['Empresas', rows.length], ['Consorcios', CONSORTIUM_COMPANIES.length], ['Equipos sin empresa', unmatched.toLocaleString('es'), unmatched ? 'warn' : 'ok']]}
+    dirty={dirty} saving={saving} canSave={!invalid} onSave={async () => {
+      const result = await onSave(withoutKeys(rows).map(row => ({ ...row, shortName: row.shortName.trim() })));
+      if (result) setRows(keyedRows(result.groupCompanies));
+    }}
+    onDiscard={discard} problem={dirty && invalid ? 'Revisa las filas marcadas' : ''}>
+    <div className="hwc-table-wrap">
+      <table className="hwc-table">
+        <thead><tr><th>Nombre corto</th><th>RUC</th><th className="num">Equipos</th><th aria-label="Acciones" /></tr></thead>
+        <tbody>
+          {rows.map((row, index) => <tr key={row._key}>
+            <td><input value={row.shortName} maxLength={80} aria-label={`Nombre corto de empresa ${index + 1}`} disabled={saving}
+              aria-invalid={Boolean(problems[index]) && !rucProblem(row, index) || undefined}
+              aria-describedby={problems[index] && !rucProblem(row, index) ? `${row._key}-error` : undefined}
+              onChange={event => set(index, { shortName: event.target.value })} />
+              {problems[index] && !rucProblem(row, index) && <small id={`${row._key}-error`} className="hwc-field-error">{problems[index]}</small>}</td>
+            <td><input className="mono" value={row.ruc} maxLength={13} inputMode="numeric" aria-label={`RUC de empresa ${index + 1}`}
+              disabled={saving} aria-invalid={rucProblem(row, index) || undefined}
+              aria-describedby={rucProblem(row, index) ? `${row._key}-error` : undefined}
+              onChange={event => set(index, { ruc: event.target.value.replace(/\D/g, '') })} />
+              {rucProblem(row, index) && <small id={`${row._key}-error`} className="hwc-field-error">{problems[index]}</small>}</td>
+            <td className="num">{(counts.get(row.ruc) || 0).toLocaleString('es')}</td>
+            <td className="hwc-actions"><button type="button" className="icon-btn icon-btn-danger" disabled={saving}
+              aria-label={`Quitar ${row.shortName || 'empresa'}`} title="Quitar" onClick={() => setRows(rows.filter((_, i) => i !== index))}>
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round"><path d="M5 7h14M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3" /></svg>
+            </button></td>
+          </tr>)}
+          {CONSORTIUM_COMPANIES.map(group => <tr key={group.ruc} className="is-fixed">
+            <td>{group.shortName} <span className="hwc-tag">Consorcio</span></td>
+            <td className="hwc-muted">Por proyecto</td>
+            <td className="num">{(counts.get(group.ruc) || 0).toLocaleString('es')}</td>
+            <td />
+          </tr>)}
+        </tbody>
+      </table>
+    </div>
+    <div className="hwc-add" role="group" aria-label="Agregar empresa">
+      <label>Registrada en RIP_TIC
+        <SearchSelect aria-label="Buscar empresa registrada" value={ruc} placeholder="Buscar razón social o RUC"
+          options={known.map(row => ({ value: row.ruc, label: `${row.name} (${row.ruc})` }))}
           onChange={value => { setRuc(value); setShortName(known.find(row => row.ruc === value)?.name || ''); }} />
       </label>
-      <div className="hw-toolbar">
-        <input aria-label="Nuevo RUC" placeholder="RUC (13 dígitos)" value={ruc} maxLength={13}
-          onChange={event => setRuc(event.target.value)} />
-        <input aria-label="Nuevo nombre corto" placeholder="Nombre corto" value={shortName} maxLength={80}
-          onChange={event => setShortName(event.target.value)} />
-        <button type="button" className="btn" disabled={saving || rows.length >= 100 || !/^\d{13}$/.test(ruc) || !shortName.trim() || rows.some(row => row.ruc === ruc)}
-          onClick={() => { setRows([...rows, { ruc, shortName: shortName.trim() }]); setRuc(''); setShortName(''); }}>Agregar</button>
-      </div>
-      {!valid && <p role="alert">Revisa los RUC de 13 dígitos y los nombres cortos; deben ser únicos.</p>}
-      <div className="hw-toolbar">
-        <button type="button" className="btn" disabled={saving || !valid} onClick={() => onSave(rows)}>{saving ? 'Guardando…' : 'Guardar'}</button>
-        <button type="button" className="btn" disabled={saving} onClick={() => setRows(companies.map(row => ({ ...row })))}>Descartar cambios</button>
-      </div>
-  </section>;
+      <label>RUC<input className="mono" value={ruc} maxLength={13} inputMode="numeric" placeholder="13 dígitos"
+        onChange={event => setRuc(event.target.value.replace(/\D/g, ''))} /></label>
+      <label>Nombre corto<input value={shortName} maxLength={80} placeholder="Ej. GEOFORCE"
+        onChange={event => setShortName(event.target.value)} /></label>
+      <button type="button" className="btn" disabled={saving || !canAdd}
+        onClick={() => { setRows([...rows, { _key: crypto.randomUUID(), ruc, shortName: shortName.trim() }]); setRuc(''); setShortName(''); }}>Agregar empresa</button>
+    </div>
+  </ConfigPanel>;
 }

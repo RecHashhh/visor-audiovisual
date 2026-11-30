@@ -44,6 +44,11 @@ export function installServiceLinks(navigate) {
     if (!['http:', 'https:'].includes(url.protocol) || /\.(pdf|png|jpg|jpeg|webp|mp4|xlsx|zip)$/i.test(url.pathname)) return
     if (url.origin !== location.origin && !link.matches('.hub-module,.hub-return,.sidebar-hub-return')) return
     if (url.origin === location.origin && url.pathname === location.pathname && url.search === location.search) return
+    // Los módulos pueden cancelar antes de que se programe la navegación y se bloquee la pantalla.
+    if (!window.dispatchEvent(new Event('ripcon:before-navigate', { cancelable: true }))) {
+      event.preventDefault()
+      return
+    }
     event.preventDefault()
     navigateWithLoading(() => url.origin === location.origin ? navigate(url.pathname + url.search + url.hash) : location.assign(url.href))
   }

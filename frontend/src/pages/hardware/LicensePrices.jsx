@@ -1,23 +1,57 @@
-import { useEffect, useState } from 'react';
-import Help from '../../components/Help';
+import { useState } from 'react';
+import { ConfigPanel, useDraft } from './configKit';
 
-export default function LicensePrices({ prices, skus, onSave, saving }) {
-  const [draft, setDraft] = useState(prices);
-  useEffect(() => setDraft(prices), [prices]);
-  const keys = [...new Set([...Object.keys(prices), ...skus.map(row => row.sku)])].sort();
-  const valid = keys.every(key => draft[key] !== '' && Number.isFinite(Number(draft[key])) && Number(draft[key]) >= 0);
-  return <section className="hw-table-section">
-    <div className="hw-toolbar hw-table-head">
-      <h3>Precios de licencias <Help text="Precio de lista de referencia, editable. USD por usuario al mes, compromiso anual." /></h3>
-      <button type="button" className="btn btn-primary" disabled={saving || !valid}
-        onClick={() => onSave(Object.fromEntries(keys.map(key => [key, Number(draft[key])])))}>Guardar</button>
+const usd = value => value.toLocaleString('es-EC', { style: 'currency', currency: 'USD', maximumFractionDigits: 0 });
+
+// Precio de lista de referencia (USD por usuario al mes, compromiso anual) para estimar el costo de licencias.
+export default function LicensePrices({ prices, skus, onSave, saving, onDirtyChange }) {
+  const [draft, setDraft, dirty, discard] = useDraft(prices, onDirtyChange);
+  const [query, setQuery] = useState('');
+  const [onlyMissing, setOnlyMissing] = useState(false);
+  const bySku = new Map(skus.map(row => [row.sku, row]));
+  const keys = [...new Set([...Object.keys(prices), ...skus.map(row => row.sku)])].filter(Boolean);
+  const value = key => (draft[key] === '' || draft[key] == null ? null : Number(draft[key]));
+  const cost = key => (value(key) || 0) * (Number(bySku.get(key)?.assigned) || 0);
+  const validPrice = key => draft[key] == null || draft[key] === '' ||
+    (Number.isFinite(Number(draft[key])) && Number(draft[key]) >= 0 && Number(draft[key]) <= 100000);
+  const valid = keys.every(validPrice);
+  const savedCost = key => (Number(prices[key]) || 0) * (Number(bySku.get(key)?.assigned) || 0);
+  const missing = keys.filter(key => bySku.has(key) && value(key) == null);
+  const rows = keys.filter(key => (!onlyMissing || prices[key] == null) &&
+    (!query || `${key} ${bySku.get(key)?.license || ''}`.toLowerCase().includes(query.trim().toLowerCase())))
+    .sort((a, b) => savedCost(b) - savedCost(a) || a.localeCompare(b));
+  const total = keys.reduce((sum, key) => sum + cost(key), 0);
+
+  return <ConfigPanel id="precios" title="Precios de licencias"
+    description="Precio de lista de referencia por usuario al mes, con compromiso anual. Se usa para estimar el costo y el ahorro en la pestaña Licencias."
+    stats={[['Licencias', keys.length], ['Sin precio', missing.length, missing.length ? 'warn' : 'ok'], ['Costo mensual estimado', usd(total)]]}
+    toolbar={<>
+      <input type="search" className="hwc-search" placeholder="Buscar licencia" aria-label="Buscar licencia"
+        value={query} onChange={event => setQuery(event.target.value)} />
+      <label className="hwc-toggle"><input type="checkbox" checked={onlyMissing} onChange={event => setOnlyMissing(event.target.checked)} /> Solo sin precio</label>
+    </>}
+    dirty={dirty} saving={saving} canSave={valid} problem={valid ? '' : 'Precio entre 0 y 100000'}
+    onDiscard={discard} onSave={async () => {
+      const result = await onSave(Object.fromEntries(keys.filter(key => value(key) != null).map(key => [key, value(key)])));
+      if (result) setDraft(result.licensePrices);
+    }}>
+    <div className="hwc-table-wrap">
+      <table className="hwc-table">
+        <thead><tr><th>Licencia</th><th className="num">Asignadas</th><th className="num">USD al mes</th><th className="num">Costo mensual</th></tr></thead>
+        <tbody>{rows.map(key => {
+          const sku = bySku.get(key);
+          return <tr key={key}>
+            <td><span className="hwc-license">{sku?.license || key}</span>{sku?.license && sku.license !== key && <small className="mono hwc-muted">{key}</small>}</td>
+            <td className="num">{sku ? (Number(sku.assigned) || 0).toLocaleString('es') : <span className="hwc-muted">Sin datos</span>}</td>
+            <td className="num"><input type="number" min="0" max="100000" step="0.01" className="hwc-price" aria-label={`Precio de ${key}`}
+              value={draft[key] ?? ''} placeholder="0,00" disabled={saving}
+              aria-invalid={!validPrice(key) || undefined}
+              onChange={event => setDraft({ ...draft, [key]: event.target.value })} /></td>
+            <td className="num">{value(key) == null ? <span className="hwc-muted">Sin precio</span> : usd(cost(key))}</td>
+          </tr>;
+        })}</tbody>
+      </table>
+      {!rows.length && <div className="hwc-empty"><h3>Sin coincidencias</h3><p>Cambia la búsqueda o quita el filtro.</p></div>}
     </div>
-    <div className="hw-scroll"><table className="hw-table"><thead><tr>
-      <th>Licencia</th><th>USD al mes</th></tr></thead><tbody>
-      {keys.map(key => <tr key={key}><td>{key}</td><td>
-        <input type="number" min="0" max="100000" step="0.01" aria-label={`Precio de ${key}`}
-          value={draft[key] ?? ''} onChange={event => setDraft(previous => ({ ...previous, [key]: event.target.value }))} />
-      </td></tr>)}
-    </tbody></table></div>
-  </section>;
+  </ConfigPanel>;
 }
