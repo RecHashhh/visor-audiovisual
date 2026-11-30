@@ -92,7 +92,7 @@ export default function SearchSelect({ options, value, onChange, multiple = fals
           event.preventDefault(); expand(event.key.trim());
         }
       }}>
-      <span>{multiple ? selected.length ? `${selected.length} seleccionados` : emptyLabel :
+      <span>{multiple ? selected.length ? `${selected.length} ${selected.length === 1 ? 'seleccionado' : 'seleccionados'}` : emptyLabel :
         options.find(option => option.value === value)?.label ?? placeholder}</span>
       <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true">
         <path d="m4 6 4 4 4-4" fill="none" stroke="currentColor" strokeWidth="1.6" />

@@ -76,7 +76,7 @@ export default function InvoiceCompanies({ items, groups, invoiceCompanies, onSa
               checked={selected.includes(row.invoice)} onChange={() => toggle(row.invoice)} /></td>
             <td className="mono">{row.invoice}{changed && <span className="hwc-dot" title="Cambio sin guardar" />}</td>
             <td>{shortDate(row.date)}</td>
-            <td className="num" title={row.types}>{row.count}</td>
+            <td className="num" title={row.types}>{row.count}<span className="hwc-mobile-only"> {row.count === 1 ? 'equipo' : 'equipos'}</span></td>
             <td className="num">{money(row.value)}</td>
             <td className="hwc-muted">{assigned[row.invoice] ? <s>{row.derived}</s> : row.derived}</td>
             <td><select aria-label={`Empresa de la factura ${row.invoice}`} value={assigned[row.invoice] || ''} disabled={saving}
