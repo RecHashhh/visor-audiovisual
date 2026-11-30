@@ -1,4 +1,4 @@
-// Cierre mensual de equipos (computadores, monitores y celulares) para Auditoría: une lo que sale de RIP_TIC (vía Mesa) con lo que TI completa a mano.
+// Cierre mensual de computadores para Auditoría: une lo que sale de RIP_TIC (vía Mesa) con lo que TI completa a mano.
 export const REPAIR_STATES = ['Pendiente', 'Retirado', 'Sin reparación'];
 const MONTHS = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
 
@@ -18,14 +18,10 @@ export const shortDate = value => {
   const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(value || '');
   return m ? `${Number(m[3])}/${Number(m[2])}/${m[1]}` : '';
 };
-// RIP_TIC registra celulares como CELULAR o MOVIL: en el informe van con un solo nombre.
-const sameType = row => (row.type === 'MOVIL' ? { ...row, type: 'CELULAR' } : row);
 const projectName = project => (project && typeof project === 'object' ? project.name || project.code : project) || '';
 const money = value => (value == null || value === '' ? '' : Number(value).toLocaleString('es-EC', { minimumFractionDigits: 2, maximumFractionDigits: 2 }));
 
-export function closureRows(raw, manual = {}) {
-  const data = Object.fromEntries(Object.entries(raw || {}).map(([key, value]) =>
-    [key, Array.isArray(value) ? value.map(row => (row && typeof row === 'object' ? sameType(row) : row)) : value]));
+export function closureRows(data, manual = {}) {
   const details = manual.repairs || {};
   const repairs = [
     ...(data?.repairs || []).map(row => {
@@ -83,7 +79,7 @@ export const COLUMNS = {
 };
 
 export const SECTIONS = [
-  ['purchases', 'Compras', 'COMPRAS EN EL MES', 'No existieron compras de equipos en el mes de'],
+  ['purchases', 'Compras', 'COMPRAS EN EL MES', 'No existieron compras de computadores en el mes de'],
   ['repairs', 'Reparaciones', 'EQUIPOS EN MANTENIMIENTO - PROVEEDOR', 'No existieron equipos en reparación con proveedor en el mes de'],
   ['reassignments', 'Reasignaciones', 'REASIGNACIONES ENTRE EMPLEADOS EN PROYECTOS', 'No existieron reasignaciones en el mes de'],
   ['disposals', 'Solicitudes de baja', 'SOLICITUDES DE BAJA', 'No existieron solicitudes de baja en el mes de'],
