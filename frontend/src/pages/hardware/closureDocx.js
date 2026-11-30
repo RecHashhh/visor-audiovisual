@@ -104,12 +104,12 @@ export function documentXml(model, { month, signer = '', role = '', issued = tod
   const blocks = [
     para(run('Tecnologías de la Información y Comunicación', { size: 16, color: MUTED, caps: true }), { after: 80 }),
     para(run('Informe de Monitoreo de Cierre', { size: 44, bold: true, color: BRAND }), { after: 60 }),
-    para(run(`Computadores · ${capital(label)}`, { size: 26, color: INK }), { after: 400 }),
+    para(run(`Equipos de TI, ${label}`, { size: 26, color: INK }), { after: 400 }),
     factsTable([
       ['Dirigido a', 'Auditoría Interna'], ['Período', `${shortDate(`${month}-01`)} – ${shortDate(monthEnd(month))}`],
       ['Elaborado por', signer || 'TIC'], ['Fecha de emisión', shortDate(issued)],
     ]),
-    para(run('A través de este reporte se comunican a Auditoría Interna los movimientos mensuales del proceso de TI sobre computadores (laptops y CPU), así como las novedades del mes.', { color: INK }),
+    para(run('A través de este reporte se comunican a Auditoría Interna los movimientos mensuales del proceso de TI sobre equipos de cómputo (laptops y CPU), monitores y celulares, así como las novedades del mes.', { color: INK }),
       { align: 'both', before: 400, after: 360 }),
     summaryTable(SECTIONS.map(([key]) => [String(model[key]?.length ?? 0), SUMMARY[key]])) + SPACER,
   ];

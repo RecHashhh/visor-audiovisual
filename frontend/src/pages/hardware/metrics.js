@@ -151,15 +151,22 @@ function supplierLookup(snapshot) {
     [key, typeof value === 'string' ? value : value?.supplier || key]));
 }
 
-// De momento Hardware depura solo estos tipos; impresoras, teléfonos y demás quedan para después.
-export const HARDWARE_TYPES = ['LAPTOP', 'CPU', 'MONITOR'];
+// De momento Hardware depura solo estos tipos; impresoras, teléfonos fijos y demás quedan para después.
+export const HARDWARE_TYPES = ['LAPTOP', 'CPU', 'MONITOR', 'CELULAR'];
+// RIP_TIC registra los celulares con dos tipos: se cuentan juntos.
+export const TYPE_ALIASES = { MOVIL: 'CELULAR' };
+export const canonicalType = type => TYPE_ALIASES[type] || type;
+
+// Estado de la unidad comprada: la compra cuenta igual, esté asignada, en bodega o dada de baja.
+export const itemStatus = row => !row.active ? 'Baja' : row.pendingDisposal ? 'En proceso de baja' :
+  row.cedula ? 'Asignado' : 'Bodega';
 
 export function buildData(snapshot, filters, excludedPositions) {
-  const { company = '', type = '', scopedCompany = false } = filters;
+  const { company = '', type = '', scopedCompany = false, types = HARDWARE_TYPES } = filters;
   const suppliers = supplierLookup(snapshot);
-  const items = (snapshot.items || []).filter(item =>
+  const items = (snapshot.items || []).map(item => ({ ...item, type: canonicalType(item.type) })).filter(item =>
     (!company || (item.companies || []).includes(company)) &&
-    (type ? item.type === type : HARDWARE_TYPES.includes(item.type))).map(item => ({
+    (type ? item.type === type : types.includes(item.type))).map(item => ({
     ...item, company: item.companies?.length ? item.companies : ['Sin empresa'],
     supplier: suppliers[item.supplierRuc] || 'Sin proveedor identificado',
     project: projectName(item.project),
@@ -384,11 +391,35 @@ export const DISPOSAL_COLUMNS = [
 ];
 export const EQUIPMENT_COLUMNS = [
   ['code', 'Código'], ['type', 'Tipo'], ['brand', 'Marca'], ['model', 'Modelo'],
-  ['purchaseDate', 'Fecha de compra'], ['value', 'Valor de compra USD'],
+  ['purchaseDate', 'Fecha de compra'], ['invoice', 'Factura'], ['value', 'Valor de compra USD'],
   ['company', 'Empresa', row => (row.company || []).join(', ')], ['companySource', 'Origen de la empresa'],
   ['cedula', 'Cédula'], ['custodian', 'Custodio'], ['area', 'Área'], ['project', 'Proyecto'],
   ['ripProject', 'Proyecto de asignación'], ['assignmentDate', 'Fecha de asignación'],
-  ['active', 'Estado', row => row.active ? 'En uso' : 'Baja'],
+  ['active', 'Estado', itemStatus],
+];
+// Una fila por factura: para cuadrar las compras del período contra las facturas físicas.
+export function invoiceRows(purchases) {
+  const groups = new Map();
+  for (const row of purchases) {
+    const key = String(row.invoice || '').trim() || 'Sin factura';
+    if (!groups.has(key)) groups.set(key, { invoice: key, date: row.purchaseDate || '', supplier: row.supplier,
+      companies: new Set(), types: new Map(), statuses: new Map(), count: 0, value: 0 });
+    const group = groups.get(key);
+    group.count++;
+    group.value += Number(row.value) || 0;
+    if (row.purchaseDate && row.purchaseDate < group.date) group.date = row.purchaseDate;
+    for (const company of row.company || []) group.companies.add(company);
+    group.types.set(row.type, (group.types.get(row.type) || 0) + 1);
+    group.statuses.set(itemStatus(row), (group.statuses.get(itemStatus(row)) || 0) + 1);
+  }
+  const list = map => [...map].map(([key, count]) => `${key}: ${count}`).join(', ');
+  return [...groups.values()].map(group => ({
+    ...group, companies: [...group.companies].join(', '), types: list(group.types), statuses: list(group.statuses),
+  })).sort((a, b) => String(b.date).localeCompare(String(a.date)) || b.count - a.count);
+}
+export const INVOICE_COLUMNS = [
+  ['invoice', 'Factura'], ['date', 'Fecha de compra'], ['supplier', 'Proveedor'], ['companies', 'Empresa'],
+  ['count', 'Equipos comprados'], ['value', 'Valor de compra USD'], ['types', 'Por tipo'], ['statuses', 'Estado actual'],
 ];
 const PEOPLE_COLUMNS = [
   ['cedula', 'Cédula'], ['name', 'Nombre'], ['position', 'Cargo'], ['area', 'Área'],
@@ -478,6 +509,7 @@ export function buildSectionModel(snapshot, data, period, filter, today) {
   const table = (id, title, rows, columns) => ({ id, title, rows, columns });
   const tables = {
     compras: [
+      table('invoices', 'Compras por factura', invoiceRows(purchases), INVOICE_COLUMNS),
       table('suppliers', 'Compras por proveedor', aggregate(purchases, 'supplier').map(row => ({
         ...row, value: purchases.filter(item => item.supplier === row.label)
           .reduce((total, item) => total + (Number(item.value) || 0), 0),

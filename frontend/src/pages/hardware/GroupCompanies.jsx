@@ -1,33 +1,17 @@
-import { useEffect, useRef, useState } from 'react';
+import { useState } from 'react';
 import SearchSelect from '../../components/SearchSelect';
 import { companyRecords } from './companies.mjs';
 
-export default function GroupCompanies({ companies, items, onSave, onClose, saving }) {
+export default function GroupCompanies({ companies, items, onSave, saving }) {
   const [rows, setRows] = useState(companies.map(row => ({ ...row })));
   const [ruc, setRuc] = useState('');
   const [shortName, setShortName] = useState('');
-  const dialog = useRef(null);
-  useEffect(() => {
-    const previous = document.activeElement;
-    dialog.current.querySelector('input, button')?.focus();
-    return () => previous?.focus();
-  }, []);
   const known = [...new Map(items.flatMap(companyRecords).filter(row => row.ruc.length === 13)
     .map(row => [row.ruc, row])).values()];
   const valid = rows.every(row => /^\d{13}$/.test(row.ruc) && row.shortName.trim() && row.shortName.trim().length <= 80) &&
     new Set(rows.map(row => row.ruc)).size === rows.length &&
     new Set(rows.map(row => row.shortName.trim().toLocaleLowerCase('es'))).size === rows.length;
-  return <div className="hw-dialog-backdrop">
-    <section ref={dialog} className="hw-dialog" role="dialog" aria-modal="true"
-      aria-labelledby="group-companies-title" onKeyDown={event => {
-        if (event.key === 'Escape' && !saving) { event.stopPropagation(); onClose(); }
-        if (event.key === 'Tab') {
-          const controls = [...dialog.current.querySelectorAll('input:not(:disabled),button:not(:disabled)')];
-          const first = controls[0], last = controls.at(-1);
-          if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last?.focus(); }
-          if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first?.focus(); }
-        }
-      }}>
+  return <section className="hw-config-panel" aria-labelledby="group-companies-title">
       <h2 id="group-companies-title">Empresas del grupo</h2>
       <p>El RUC identifica a la empresa. El nombre corto se usa en filtros y gráficos.</p>
       <div className="hw-company-rows">
@@ -55,9 +39,8 @@ export default function GroupCompanies({ companies, items, onSave, onClose, savi
       </div>
       {!valid && <p role="alert">Revisa los RUC de 13 dígitos y los nombres cortos; deben ser únicos.</p>}
       <div className="hw-toolbar">
-        <button type="button" className="btn" disabled={saving || !valid} onClick={() => onSave(rows)}>Guardar</button>
-        <button type="button" className="btn" disabled={saving} onClick={onClose}>Cancelar</button>
+        <button type="button" className="btn" disabled={saving || !valid} onClick={() => onSave(rows)}>{saving ? 'Guardando…' : 'Guardar'}</button>
+        <button type="button" className="btn" disabled={saving} onClick={() => setRows(companies.map(row => ({ ...row })))}>Descartar cambios</button>
       </div>
-    </section>
-  </div>;
+  </section>;
 }

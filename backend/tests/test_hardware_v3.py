@@ -75,7 +75,7 @@ class HardwareV3Tests(unittest.TestCase):
         import function_app as app
         request = func.HttpRequest(method='POST', url='http://local/api/hardware/settings',
                                    body=json.dumps({'excludedPositions': []}).encode())
-        with patch.object(app, 'require_perms', return_value=({}, None)), \
+        with patch.object(app, 'require_perms', return_value=({'caps': {'hardwareAdmin': True}}, None)), \
                 patch.object(app, 'update_json_blob', side_effect=lambda path, transform:
                              transform({'excludedPositions': ['CHOFER'], 'licensePrices': {'SPB': 31}})):
             result = app.hardware_settings.build().get_user_function()(request)

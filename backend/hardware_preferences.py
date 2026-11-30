@@ -36,6 +36,42 @@ def validate_group_companies(companies):
     return result
 
 
+def validate_invoice_companies(rows):
+    """Empresa compradora por factura, para equipos sin empresa en RIP_TIC (la factura de RIP_TIC no guarda el comprador).
+    ruc: el de una empresa del grupo (13 dígitos) o «consorcio:NOMBRE»."""
+    if not isinstance(rows, list) or len(rows) > 2000:
+        raise ValueError('Empresa por factura: usa una lista de hasta 2000 facturas')
+    result, seen = [], set()
+    for row in rows:
+        if not isinstance(row, dict):
+            raise ValueError('Empresa por factura inválida')
+        invoice, ruc = row.get('invoice'), row.get('ruc')
+        if not isinstance(invoice, str) or not 1 <= len(invoice.strip()) <= 60:
+            raise ValueError('El número de factura debe tener entre 1 y 60 caracteres')
+        valid_ruc = isinstance(ruc, str) and ((len(ruc) == 13 and ruc.isascii() and ruc.isdigit()) or
+                                             (ruc.startswith('consorcio:') and 1 <= len(ruc) - 10 <= 60))
+        if not valid_ruc:
+            raise ValueError('La empresa de la factura debe ser un RUC de 13 dígitos o un consorcio')
+        key = invoice.strip().casefold()
+        if key in seen:
+            raise ValueError('No se permite repetir una factura')
+        seen.add(key)
+        result.append({'invoice': invoice.strip(), 'ruc': ruc})
+    return result
+
+
+DEFAULT_EQUIPMENT_TYPES = ['LAPTOP', 'CPU', 'MONITOR', 'CELULAR']
+
+
+def validate_equipment_types(types):
+    """Tipos de RIP_TIC que entran al tablero (MOVIL ya se cuenta como CELULAR)."""
+    if not isinstance(types, list) or not 1 <= len(types) <= 60:
+        raise ValueError('Tipos de equipo: elige entre 1 y 60 tipos')
+    if any(not isinstance(t, str) or not 1 <= len(t.strip()) <= 60 for t in types):
+        raise ValueError('Tipo de equipo inválido')
+    return list(dict.fromkeys(t.strip().upper() for t in types))
+
+
 DIMENSIONS = {
     'equipment': {'year', 'month', 'type', 'brand', 'company', 'supplier', 'project', 'area'},
     'value': {'year', 'month', 'type', 'brand', 'company', 'supplier', 'project', 'area'},
@@ -61,7 +97,9 @@ def validate_settings(data):
         raise ValueError('Precios de licencia inválidos: usa importes USD no negativos')
     return {'excludedPositions': list(dict.fromkeys(v.strip() for v in values)),
             'licensePrices': {**LICENSE_PRICES, **prices},
-            'groupCompanies': validate_group_companies(data.get('groupCompanies', DEFAULT_GROUP_COMPANIES))}
+            'groupCompanies': validate_group_companies(data.get('groupCompanies', DEFAULT_GROUP_COMPANIES)),
+            'invoiceCompanies': validate_invoice_companies(data.get('invoiceCompanies', [])),
+            'equipmentTypes': validate_equipment_types(data.get('equipmentTypes', DEFAULT_EQUIPMENT_TYPES))}
 
 
 def validate_views(data):

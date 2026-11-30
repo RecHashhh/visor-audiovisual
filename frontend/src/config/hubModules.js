@@ -24,9 +24,13 @@ export function availableModules(account, authorization, settings = {}) {
   if (authorization.sections === '*' || Array.isArray(authorization.sections) && authorization.sections.length > 0) {
     modules.push({ id: 'audiovisual', title: 'Audiovisual', description: 'Fotografías de obra, videos, marcas y documentos corporativos.', href: '/audiovisual', external: false })
   }
+  // Acceso a Hardware por empresa o proyecto, sin otro permiso en el hub: solo ve Hardware.
+  const hardwareOnly = Boolean(authorization.hardwareScope) && !(authorization.sections === '*' ||
+    (Array.isArray(authorization.sections) && authorization.sections.length > 0))
   if (authorization.caps?.hardware === true) {
     modules.push({ id: 'hardware', title: 'Hardware', description: 'Inventario de equipos, compras, bajas, licencias y seguros.', href: '/hardware', external: false })
   }
+  if (hardwareOnly) return modules
   const href = insuranceEntry(config, account)
   if (config.insuranceEnabled === true && href) modules.push({ id: 'insurance', title: 'Consulta de seguros', description: 'Consulta el personal asegurado, sus pólizas y vigencias.', href, external: true })
   const treasuryHref = treasuryEntry(config)

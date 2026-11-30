@@ -1160,14 +1160,16 @@ def load_access_config() -> Optional[dict]:
 # Permisos por persona = capacidades de gestión (qué puede HACER) + secciones/scopes
 # (qué puede VER). Los roles son solo presets rápidos de esas capacidades; el
 # administrador puede ajustar cada capacidad manualmente por usuario.
-CAPS = ("upload", "manageMedia", "deleteMedia", "share", "refreshIndex", "manageAccess", "renameProject", "tagMedia", "review", "hardware")
+CAPS = ("upload", "manageMedia", "deleteMedia", "share", "refreshIndex", "manageAccess", "renameProject", "tagMedia", "review", "hardware",
+        "hardwareAdmin")
 ROLE_CAPS = {
     "admin":    {c: True for c in CAPS},
     # El operador sube y organiza, pero borrar es cosa de administración: un
     # borrado en el blob no tiene deshacer desde la app.
     "operador": {"upload": True, "manageMedia": True, "deleteMedia": False, "share": True,
                  "refreshIndex": True, "manageAccess": False,
-                 "renameProject": False, "tagMedia": False, "review": False, "hardware": False},
+                 "renameProject": False, "tagMedia": False, "review": False, "hardware": False,
+                 "hardwareAdmin": False},
     "viewer":   {c: False for c in CAPS},
 }
 
@@ -1208,6 +1210,8 @@ def _caps_from(role: str, overrides: Any) -> dict:
     return caps
 
 def _perms(email, name, role, caps, sections, scopes, restricted, bootstrap, allowed=True) -> dict:
+    # Quien gestiona accesos también administra Hardware (engranaje de Configuración).
+    caps = {**caps, "hardwareAdmin": bool(caps.get("hardwareAdmin") or caps.get("manageAccess"))}
     return {
         "email": email, "name": name, "allowed": allowed, "role": role,
         "caps": caps,
@@ -1259,7 +1263,50 @@ def effective_perms(caller: Optional[Dict[str, str]]) -> dict:
                  "groups": ["equipo-ti"]}
         perms["isAdmin"] = perms["caps"]["manageAccess"]
         perms["role"] = perms["role"] or "operador"
-    return perms
+    return _with_hardware_scope(caller, perms)
+
+
+HARDWARE_ACCESS_CACHE_KEY = "hardware-access"
+
+
+def load_hardware_access() -> Optional[dict]:
+    cached = cache_get(HARDWARE_ACCESS_CACHE_KEY)
+    if cached is not None:
+        return None if cached == _ACCESS_NONE else cached
+    cfg = None
+    try:
+        from hardware_access import validate_access
+        raw = load_json_blob(f"{CONFIG_PREFIX.strip('/')}/hardware/access.json")
+        cfg = validate_access(raw) if raw is not None else None
+    except Exception as exc:
+        logging.error("load_hardware_access: %s", exc)
+    cache_set(HARDWARE_ACCESS_CACHE_KEY, cfg if cfg is not None else _ACCESS_NONE, ttl_seconds=30)
+    return cfg
+
+
+def hardware_admin(perms: Optional[dict]) -> bool:
+    caps = (perms or {}).get("caps") or {}
+    return bool(caps.get("manageAccess") or caps.get("hardwareAdmin"))
+
+
+def _with_hardware_scope(caller: Optional[Dict[str, str]], perms: dict) -> dict:
+    """Acceso a Hardware por empresa o proyecto (Configuración de Hardware → Accesos). Quien administra
+    o es del Equipo TI conserva la vista completa; el resto con regla ve solo lo suyo y solo Hardware si no
+    tiene otro acceso al hub."""
+    perms = {**perms, "hardwareScope": None}
+    if not caller or hardware_admin(perms) or "equipo-ti" in (perms.get("groups") or []):
+        return perms
+    from hardware_access import scope_for
+    scope = scope_for(caller.get("email"), load_hardware_access())
+    if not scope:
+        return perms
+    caps = {**(perms.get("caps") or dict(ROLE_CAPS["viewer"])), "hardware": True}
+    # Conserva el audiovisual solo si Accesos ya le dio algo más que lo de cualquier invitado.
+    keep = bool(perms.get("allowed")) and perms.get("sections") not in ([], list(DEFAULT_GUEST_SECTIONS))
+    return {**perms, "allowed": True, "role": perms.get("role") or "viewer", "caps": caps,
+            "isManager": bool(caps.get("upload") or caps.get("manageMedia")),
+            "sections": perms.get("sections") if keep else [], "scopes": perms.get("scopes") if keep else {},
+            "hardwareScope": scope}
 
 
 def _individual_perms(caller: Optional[Dict[str, str]], cfg: Optional[dict]) -> dict:
@@ -1350,6 +1397,11 @@ def require_blob_access(req: func.HttpRequest, blob_path: str):
         if error is not None:
             return perms, error
         views_prefix = f"{CONFIG_PREFIX.strip('/')}/hardware/views/"
+        # La foto completa, la nómina y los accesos no se leen como archivo con un acceso por empresa.
+        if (perms or {}).get("hardwareScope") and not blob_path.strip('/').startswith(views_prefix):
+            return None, err("Sin acceso a este archivo", 403)
+        if blob_path.strip('/') == f"{CONFIG_PREFIX.strip('/')}/hardware/access.json" and not hardware_admin(perms):
+            return None, err("Requiere administrar Hardware", 403)
         if blob_path.strip('/').startswith(views_prefix):
             email = (get_caller(req) or {}).get("email")
             own_path = f"{views_prefix}{_safe_user_key(email)}.json" if email else None
@@ -4587,7 +4639,7 @@ def hardware_get(req: func.HttpRequest) -> func.HttpResponse:
     global _hardware_cached, _hardware_cached_at
     if req.method == "OPTIONS":
         return ok({})
-    _, error = require_perms(req, cap="hardware")
+    perms, error = require_perms(req, cap="hardware")
     if error is not None:
         return error
     reload_snapshot = _hardware_cached is None or time.monotonic() - _hardware_cached_at >= 300
@@ -4605,15 +4657,41 @@ def hardware_get(req: func.HttpRequest) -> func.HttpResponse:
         (_hardware_cached.get("licenses") or {}).get("accounts"), list)
     if _hardware_cached is None:
         return err("Aún no hay foto de Hardware. Pulsa Actualizar ahora.", 404)
+    if perms.get("hardwareScope"):
+        # Acceso por empresa o proyecto: se recorta aquí, nunca se envía la foto completa. No renueva la foto.
+        from hardware_access import scope_snapshot
+        scoped = scope_snapshot(_hardware_cached, perms["hardwareScope"], _hardware_settings())
+        return func.HttpResponse(body=json.dumps({**scoped, "stale": False}, ensure_ascii=False, default=str),
+                                 status_code=200, headers={**cors_headers(), "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store"})
     return _hardware_response(_hardware_cached, bool(stale or needs_accounts))
+
+
+def _hardware_settings():
+    from hardware_preferences import DEFAULT_EXCLUDED_POSITIONS, validate_settings
+    try:
+        data = load_json_blob(f"{CONFIG_PREFIX.strip('/')}/hardware/settings.json")
+        return validate_settings(data if data is not None else {"excludedPositions": DEFAULT_EXCLUDED_POSITIONS.copy()})
+    except Exception:
+        logging.exception("hardware_settings")
+        return validate_settings({"excludedPositions": DEFAULT_EXCLUDED_POSITIONS.copy()})
+
+
+def _hardware_full(req):
+    """Acciones de TI (actualizar, nómina, cierre): con permiso de Hardware y sin acceso limitado a una empresa."""
+    perms, error = require_perms(req, cap="hardware")
+    if error is None and perms.get("hardwareScope"):
+        return None, err("Tu acceso a Hardware es solo de consulta para tu empresa", 403)
+    return perms, error
 
 
 def _hardware_preferences(req, resource):
     if req.method == "OPTIONS":
         return options_ok()
-    _, error = require_perms(req, cap="hardware")
+    perms, error = require_perms(req, cap="hardware")
     if error is not None:
         return error
+    if resource == "settings" and req.method == "POST" and not hardware_admin(perms):
+        return err("Requiere administrar Hardware (engranaje de Configuración)", 403)
     from hardware_preferences import (
         DEFAULT_EXCLUDED_POSITIONS, DEFAULT_GROUP_COMPANIES, LICENSE_PRICES, validate_settings, validate_views,
     )
@@ -4663,11 +4741,40 @@ def hardware_views(req: func.HttpRequest) -> func.HttpResponse:
     return _hardware_preferences(req, "views")
 
 
+@app.route(route="hardware/access", methods=["GET", "POST", "OPTIONS"])
+def hardware_access(req: func.HttpRequest) -> func.HttpResponse:
+    """Accesos a Hardware por empresa o proyecto (correo o dominio). Solo quien administra Hardware."""
+    if req.method == "OPTIONS":
+        return options_ok()
+    perms, error = require_perms(req, cap="hardware")
+    if error is not None:
+        return error
+    if not hardware_admin(perms):
+        return err("Requiere administrar Hardware", 403)
+    from hardware_access import validate_access
+    path = f"{CONFIG_PREFIX.strip('/')}/hardware/access.json"
+    try:
+        if req.method == "GET":
+            data = load_json_blob(path)
+            return ok(validate_access(data or {}))
+        data = validate_access(req.get_json())
+        saved = update_json_blob(path, lambda previous: data)
+        cache_set(HARDWARE_ACCESS_CACHE_KEY, saved, ttl_seconds=30)
+        return ok(saved)
+    except ValueError as exc:
+        return err(str(exc), 400)
+    except RuntimeError as exc:
+        return err(str(exc), 409)
+    except Exception:
+        logging.exception("hardware_access")
+        return err("No se pudieron cargar o guardar los accesos de Hardware", 500)
+
+
 @app.route(route="hardware/refresh", methods=["POST", "OPTIONS"])
 def hardware_refresh(req: func.HttpRequest) -> func.HttpResponse:
     if req.method == "OPTIONS":
         return ok({})
-    _, error = require_perms(req, cap="hardware")
+    _, error = _hardware_full(req)
     if error is not None:
         return error
     try:
@@ -4684,7 +4791,7 @@ def hardware_closure(req: func.HttpRequest) -> func.HttpResponse:
     """Cierre mensual para Auditoría: todo se guarda en la base de la Mesa (copia de RIP_TIC + lo que completa TI)."""
     if req.method == "OPTIONS":
         return options_ok()
-    _, error = require_perms(req, cap="hardware")
+    _, error = _hardware_full(req)
     if error is not None:
         return error
     from hardware_closure import pending_import, valid_month
@@ -4717,7 +4824,7 @@ def hardware_closure(req: func.HttpRequest) -> func.HttpResponse:
 def hardware_nomina(req: func.HttpRequest) -> func.HttpResponse:
     if req.method == "OPTIONS":
         return ok({})
-    _, error = require_perms(req, cap="hardware")
+    _, error = _hardware_full(req)
     if error is not None:
         return error
     from hardware_snapshot import parse_payroll

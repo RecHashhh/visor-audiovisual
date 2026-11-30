@@ -21,9 +21,9 @@ class PreferencesValidationTests(unittest.TestCase):
         self.assertEqual(DEFAULT_EXCLUDED_POSITIONS, [
             'CHOFER', 'LIMPIEZA', 'SERVICIOS GENERALES', 'CONSERJE', 'GUARDIA', 'MENSAJERO',
         ])
-        self.assertEqual(validate_settings({'excludedPositions': [], 'licensePrices': LICENSE_PRICES, 'groupCompanies': DEFAULT_GROUP_COMPANIES}), {'excludedPositions': [], 'licensePrices': LICENSE_PRICES, 'groupCompanies': DEFAULT_GROUP_COMPANIES})
+        self.assertEqual(validate_settings({'excludedPositions': [], 'licensePrices': LICENSE_PRICES, 'groupCompanies': DEFAULT_GROUP_COMPANIES, 'invoiceCompanies': [], 'equipmentTypes': ['LAPTOP', 'CPU', 'MONITOR', 'CELULAR']}), {'excludedPositions': [], 'licensePrices': LICENSE_PRICES, 'groupCompanies': DEFAULT_GROUP_COMPANIES, 'invoiceCompanies': [], 'equipmentTypes': ['LAPTOP', 'CPU', 'MONITOR', 'CELULAR']})
         self.assertEqual(validate_settings({'excludedPositions': [' Técnico ', 'Técnico']}),
-                         {'excludedPositions': ['Técnico'], 'licensePrices': LICENSE_PRICES, 'groupCompanies': DEFAULT_GROUP_COMPANIES})
+                         {'excludedPositions': ['Técnico'], 'licensePrices': LICENSE_PRICES, 'groupCompanies': DEFAULT_GROUP_COMPANIES, 'invoiceCompanies': [], 'equipmentTypes': ['LAPTOP', 'CPU', 'MONITOR', 'CELULAR']})
         for data in [None, {}, {'excludedPositions': 'CHOFER'},
                      {'excludedPositions': [None]}, {'excludedPositions': ['']},
                      {'excludedPositions': ['x' * 121]}, {'excludedPositions': ['x'] * 101}]:
@@ -83,18 +83,18 @@ class PreferencesEndpointsTests(unittest.TestCase):
 
     def test_defaults_and_empty_list_are_distinct(self):
         import function_app as app
-        with patch.object(app, 'require_perms', return_value=({}, None)), \
+        with patch.object(app, 'require_perms', return_value=({'caps': {'hardwareAdmin': True}}, None)), \
                 patch.object(app, 'load_json_blob', return_value=None):
             result = self.call(app.hardware_settings, self.request())
             self.assertEqual(json.loads(result.get_body())['excludedPositions'], DEFAULT_EXCLUDED_POSITIONS)
-        with patch.object(app, 'require_perms', return_value=({}, None)), \
+        with patch.object(app, 'require_perms', return_value=({'caps': {'hardwareAdmin': True}}, None)), \
                 patch.object(app, 'load_json_blob', return_value={'excludedPositions': [], 'licensePrices': LICENSE_PRICES, 'groupCompanies': DEFAULT_GROUP_COMPANIES}):
             self.assertEqual(json.loads(self.call(app.hardware_settings, self.request()).get_body()),
-                             {'excludedPositions': [], 'licensePrices': LICENSE_PRICES, 'groupCompanies': DEFAULT_GROUP_COMPANIES})
+                             {'excludedPositions': [], 'licensePrices': LICENSE_PRICES, 'groupCompanies': DEFAULT_GROUP_COMPANIES, 'invoiceCompanies': [], 'equipmentTypes': ['LAPTOP', 'CPU', 'MONITOR', 'CELULAR']})
 
     def test_write_uses_optimistic_update_and_safe_user_key(self):
         import function_app as app
-        with patch.object(app, 'require_perms', return_value=({}, None)), \
+        with patch.object(app, 'require_perms', return_value=({'caps': {'hardwareAdmin': True}}, None)), \
                 patch.object(app, 'get_caller', return_value={'email': ' ANA+TI@Example.ec '}), \
                 patch.object(app, 'update_json_blob', side_effect=lambda path, transform: transform(None)) as write:
             payload = {'views': [card()]}
@@ -109,19 +109,19 @@ class PreferencesEndpointsTests(unittest.TestCase):
 
     def test_user_views_read_isolated_and_missing_identity_rejected(self):
         import function_app as app
-        with patch.object(app, 'require_perms', return_value=({}, None)), \
+        with patch.object(app, 'require_perms', return_value=({'caps': {'hardwareAdmin': True}}, None)), \
                 patch.object(app, 'get_caller', return_value={'email': 'b@example.ec'}), \
                 patch.object(app, 'load_json_blob', return_value=None) as read:
             self.assertEqual(json.loads(self.call(app.hardware_views, self.request()).get_body()), {'views': []})
             self.assertTrue(read.call_args.args[0].endswith('/hardware/views/b_example.ec.json'))
-        with patch.object(app, 'require_perms', return_value=({}, None)), \
+        with patch.object(app, 'require_perms', return_value=({'caps': {'hardwareAdmin': True}}, None)), \
                 patch.object(app, 'get_caller', return_value=None), patch.object(app, 'load_json_blob') as read:
             self.assertEqual(self.call(app.hardware_views, self.request()).status_code, 401)
             read.assert_not_called()
 
     def test_invalid_payload_never_writes(self):
         import function_app as app
-        with patch.object(app, 'require_perms', return_value=({}, None)), \
+        with patch.object(app, 'require_perms', return_value=({'caps': {'hardwareAdmin': True}}, None)), \
                 patch.object(app, 'get_caller', return_value={'email': 'a@example.ec'}), \
                 patch.object(app, 'update_json_blob') as write:
             for endpoint, payload in [
@@ -134,9 +134,31 @@ class PreferencesEndpointsTests(unittest.TestCase):
 
     def test_personal_views_cannot_be_downloaded_by_another_hardware_user(self):
         import function_app as app
-        with patch.object(app, 'require_perms', return_value=({}, None)), \
+        with patch.object(app, 'require_perms', return_value=({'caps': {'hardwareAdmin': True}}, None)), \
                 patch.object(app, 'get_caller', return_value={'email': 'a@example.ec'}):
             own = f"{app.CONFIG_PREFIX.strip('/')}/hardware/views/a_example.ec.json"
             self.assertIsNone(app.require_blob_access(self.request(), own)[1])
             other = f"{app.CONFIG_PREFIX.strip('/')}/hardware/views/b_example.ec.json"
             self.assertEqual(app.require_blob_access(self.request(), other)[1].status_code, 403)
+
+
+class InvoiceCompaniesTest(unittest.TestCase):
+    def base(self, rows):
+        return {'excludedPositions': [], 'invoiceCompanies': rows}
+
+    def test_acepta_ruc_y_consorcio(self):
+        result = validate_settings(self.base([{'invoice': ' 001-001-000178200 ', 'ruc': '1791344154001'},
+                                              {'invoice': 'F-2', 'ruc': 'consorcio:CFMQ'}]))
+        self.assertEqual(result['invoiceCompanies'][0], {'invoice': '001-001-000178200', 'ruc': '1791344154001'})
+        self.assertEqual(result['invoiceCompanies'][1]['ruc'], 'consorcio:CFMQ')
+
+    def test_por_defecto_vacio(self):
+        self.assertEqual(validate_settings({'excludedPositions': []})['invoiceCompanies'], [])
+
+    def test_rechaza_repetidas_y_ruc_invalido(self):
+        with self.assertRaises(ValueError):
+            validate_settings(self.base([{'invoice': 'F-1', 'ruc': '1791344154001'}, {'invoice': 'f-1', 'ruc': '1791344154001'}]))
+        with self.assertRaises(ValueError):
+            validate_settings(self.base([{'invoice': 'F-1', 'ruc': '2'}]))
+        with self.assertRaises(ValueError):
+            validate_settings(self.base([{'invoice': '', 'ruc': '1791344154001'}]))

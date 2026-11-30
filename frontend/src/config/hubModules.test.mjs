@@ -51,3 +51,9 @@ test('Tesorería: disponible para cualquier cuenta autorizada del Hub, con desti
     assert.deepEqual(availableModules(ordinary, { allowed: true, sections: [] }, { treasuryUrl }).map(m => m.id), ['insurance'])
   }
 })
+test('acceso a Hardware por empresa sin otros permisos: solo Hardware', () => {
+  const scoped = { allowed: true, sections: [], caps: { hardware: true }, hardwareScope: { companies: ['consorcio:CFMQ'], projects: [] } }
+  assert.deepEqual(availableModules({ username: 'tecnologia@cfmq.com' }, scoped).map(m => m.id), ['hardware'])
+  // Si Accesos también le dio audiovisual, conserva el resto de módulos.
+  assert.deepEqual(availableModules(account, { ...scoped, sections: ['marcas', 'eventos'] }).map(m => m.id), ['audiovisual', 'hardware', 'insurance', 'treasury'])
+})

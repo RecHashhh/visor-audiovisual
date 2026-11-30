@@ -59,8 +59,43 @@ export function companyOptions(items, groups, keep = () => true) {
   }
   return [{ value: '', label: 'Todas', count: items.length }, ...options, none, ...review.values()];
 }
-export function prepareCompanies(snapshot, groups, selected = '') {
-  const items = (snapshot.items || []).filter(item => {
+export const INVOICE_SOURCE = 'Factura (configuración)';
+const invoiceKey = value => String(value || '').trim().toLocaleLowerCase('es');
+// Empresa compradora: 1) la registrada en RIP_TIC, 2) la que el administrador asignó a la factura,
+// 3) la deducida del custodio o del proyecto (consorcio). Así la compra no cambia de empresa al reasignar el equipo.
+export function applyInvoiceCompanies(items, invoiceCompanies = [], groups = []) {
+  const byInvoice = new Map(invoiceCompanies.map(row => [invoiceKey(row.invoice), row.ruc]));
+  if (!byInvoice.size) return items;
+  return items.map(item => {
+    const group = item.companySource !== 'RIP_TIC' && groups.find(g => g.ruc === byInvoice.get(invoiceKey(item.invoice)));
+    return group ? { ...item, companies: [{ name: group.shortName, ruc: group.ruc }], companySource: INVOICE_SOURCE } : item;
+  });
+}
+// Facturas de compra con al menos un equipo sin empresa en RIP_TIC: son las que el administrador puede asignar.
+export function invoiceSummary(items, invoiceCompanies = [], groups = []) {
+  const assigned = new Map(invoiceCompanies.map(row => [invoiceKey(row.invoice), row.ruc]));
+  const invoices = new Map();
+  for (const item of items) {
+    const invoice = String(item.invoice || '').trim();
+    if (!invoice) continue;
+    const key = invoiceKey(invoice);
+    if (!invoices.has(key)) invoices.set(key, { invoice, date: '', count: 0, value: 0, types: new Set(), registered: 0, derived: new Set() });
+    const row = invoices.get(key);
+    row.count++;
+    row.value += Number(item.value) || 0;
+    row.types.add(item.type);
+    if (item.purchaseDate && (!row.date || item.purchaseDate < row.date)) row.date = String(item.purchaseDate).slice(0, 10);
+    if (item.companySource === 'RIP_TIC') row.registered++;
+    else for (const record of companyRecords(item)) row.derived.add(companyMatch(record, groups)?.shortName || record.name);
+  }
+  return [...invoices.values()].filter(row => row.registered < row.count).map(row => ({
+    ...row, types: [...row.types].join(', '), derived: [...row.derived].join(', ') || NO_COMPANY,
+    ruc: assigned.get(invoiceKey(row.invoice)) || '',
+  })).sort((a, b) => b.date.localeCompare(a.date) || a.invoice.localeCompare(b.invoice));
+}
+
+export function prepareCompanies(snapshot, groups, selected = '', invoiceCompanies = []) {
+  const items = applyInvoiceCompanies(snapshot.items || [], invoiceCompanies, groups).filter(item => {
     const records = companyRecords(item);
     return !selected || (selected === NO_COMPANY ? !records.length : records.some(record =>
       selected === `review:${record.ruc || record.name}` || companyMatch(record, groups)?.ruc === selected));

@@ -1,15 +1,14 @@
 import SearchSelect from '../components/SearchSelect';
 import { areaStatus } from './hardware/areaStatus';
-import GroupCompanies from './hardware/GroupCompanies';
+import HardwareConfig from './hardware/HardwareConfig';
 import { addCompanyQuality } from './hardware/companyModel';
-import { DEFAULT_GROUP_COMPANIES, companyOptions, prepareCompanies, companyQuality, withConsortia } from './hardware/companies.mjs';
+import { DEFAULT_GROUP_COMPANIES, applyInvoiceCompanies, companyOptions, prepareCompanies, companyQuality, withConsortia } from './hardware/companies.mjs';
 import { useAuthz, hasCap } from '../utils/authz';
 import { extendModel } from './hardware/v3Model';
 import { DEFAULT_PRICES } from './hardware/licensePrices';
 import { hardwareSettings, hardwareViews } from './hardware/preferences';
 import { scopeLicenses } from './hardware/licenseScope';
 import { typeLabel } from './hardware/v3Metrics';
-import LicensePrices from './hardware/LicensePrices.jsx';
 import LicenseInventory from './hardware/LicenseInventory.jsx';
 import Closure from './hardware/Closure.jsx';
 import { useEffect, useRef, useState } from 'react';
@@ -17,7 +16,6 @@ import { api } from '../utils/api';
 import Help from '../components/Help';
 import PeriodControl from './hardware/PeriodControl';
 import Explorer, { INITIAL_VIEW } from './hardware/Explorer';
-import ExcludedPositions from './hardware/ExcludedPositions';
 import { DataCard } from './hardware/HardwareCard';
 import FixedCard from './hardware/FixedCard';
 import SectionKpis, { dateLabel } from './hardware/SectionKpis';
@@ -26,7 +24,7 @@ import { useFit } from './hardware/useFit';
 import { hasChartData } from './hardware/cardData';
 import {
   availableYears, buildData, buildSectionModel, DEFAULT_EXCLUDED, defaultPeriod, drillFilter,
-  dateParts, groupDisposalReasons, HARDWARE_TYPES, parsePeriod, periodParams, periodYears,
+  canonicalType, dateParts, groupDisposalReasons, HARDWARE_TYPES, parsePeriod, periodParams, periodYears,
 } from './hardware/metrics';
 import './HardwarePage.css';
 
@@ -52,7 +50,8 @@ export default function HardwarePage() {
   const [error, setError] = useState('');
   const [company, setCompany] = useState('');
   const [groupCompanies, setGroupCompanies] = useState(DEFAULT_GROUP_COMPANIES);
-  const [editingCompanies, setEditingCompanies] = useState(false);
+  const [invoiceCompanies, setInvoiceCompanies] = useState([]);
+  const [equipmentTypes, setEquipmentTypes] = useState(HARDWARE_TYPES);
   const [type, setType] = useState('');
   const [period, setPeriod] = useState(() => defaultPeriod());
   const [tab, setTab] = useState('resumen');
@@ -66,10 +65,16 @@ export default function HardwarePage() {
   const [views, setViews] = useState([]);
   const [preferencesReady, setPreferencesReady] = useState(false);
   const [saving, setSaving] = useState(false);
-  const [editingPositions, setEditingPositions] = useState(false);
   const [explorer, setExplorer] = useState(INITIAL_VIEW);
   const upload = useRef(null);
   const viewMode = modes[tab] || 'charts';
+  // Acceso por empresa o proyecto: el servidor ya entrega solo sus equipos; aquí se acotan pestañas y acciones.
+  const scope = me?.hardwareScope || null;
+  const hardwareAdmin = Boolean(me?.caps?.manageAccess || me?.caps?.hardwareAdmin);
+  const tabs = scope ? TABS.filter(([key]) => scope.tabs?.includes(key)) : TABS;
+  const firstTab = tabs[0]?.[0] || 'resumen';
+  const tabHidden = Boolean(scope) && !tabs.some(([key]) => key === tab);
+  useEffect(() => { if (tabHidden) setTab(firstTab); }, [tabHidden, firstTab]);
 
   useEffect(() => {
     let live = true;
@@ -87,6 +92,8 @@ export default function HardwarePage() {
         const next = hardwareSettings(settings.value);
         setPositions(next.excludedPositions);
         setGroupCompanies(next.groupCompanies);
+        setInvoiceCompanies(next.invoiceCompanies);
+        setEquipmentTypes(next.equipmentTypes);
         setPrices(next.licensePrices);
       }
       if (personal.status === 'fulfilled') setViews(hardwareViews(personal.value));
@@ -95,7 +102,7 @@ export default function HardwarePage() {
         .map(result => result.reason.message).join(' · '));
       setBusy(false);
       // Foto de ayer: se muestra al instante y se renueva en segundo plano, sin bloquear.
-      if (photo.status === 'fulfilled' && photo.value?.stale) {
+      if (photo.status === 'fulfilled' && photo.value?.stale && !scope) {
         setBusy(true);
         try { const next = await api.refreshHardware(); if (live) setSnapshot(next); }
         catch { /* Se queda la foto anterior; «Actualizar ahora» permite reintentar. */ }
@@ -144,6 +151,26 @@ export default function HardwarePage() {
     }
   };
 
+  // Un solo guardado para todo el engranaje: el servidor mezcla el cambio con lo ya guardado.
+  const saveSettings = async patch => {
+    setSaving(true);
+    setError('');
+    try {
+      const result = hardwareSettings(await api.saveHardwareSettings({
+        excludedPositions: positions, licensePrices: prices, groupCompanies, invoiceCompanies, equipmentTypes, ...patch,
+      }));
+      setPositions(result.excludedPositions);
+      setPrices(result.licensePrices);
+      setGroupCompanies(result.groupCompanies);
+      setInvoiceCompanies(result.invoiceCompanies);
+      setEquipmentTypes(result.equipmentTypes);
+      setFilter(null);
+      if (patch.groupCompanies) setCompany('');
+      if (patch.equipmentTypes) setType('');
+    } catch (failure) { setError(failure.message); }
+    finally { setSaving(false); }
+  };
+
   const saveViews = async next => {
     setSaving(true);
     setError('');
@@ -174,8 +201,15 @@ export default function HardwarePage() {
   };
 
   const today = new Date();
-  const companySnapshot = prepareCompanies(snapshot || {}, withConsortia(groupCompanies), company);
-  const rawData = groupDisposalReasons(buildData(companySnapshot, { type, scopedCompany: Boolean(company) }, positions), period);
+  const groups = withConsortia(groupCompanies);
+  const companySnapshot = prepareCompanies(snapshot || {}, groups, company, invoiceCompanies);
+  // Equipos del tablero (tipos depurados) con la empresa por factura aplicada: base del filtro y del diálogo.
+  const boardItems = applyInvoiceCompanies(snapshot?.items || [], invoiceCompanies, groups)
+    .map(item => ({ ...item, type: canonicalType(item.type) })).filter(item => equipmentTypes.includes(item.type));
+  // Una sola empresa y ningún proyecto: entra directo a esa empresa, sin selector.
+  const fixedCompany = scope && scope.companies?.length === 1 && !scope.projects?.length ?
+    groups.find(group => group.ruc === scope.companies[0]) : null;
+  const rawData = groupDisposalReasons(buildData(companySnapshot, { type, types: equipmentTypes, scopedCompany: Boolean(company) || Boolean(scope) }, positions), period);
   const licenseScope = scopeLicenses(companySnapshot, rawData, prices, licenseCountry);
   const data = { ...rawData, allLicenses: rawData.licenses, licenses: licenseScope.paidStock };
   const companyStats = companyQuality(snapshot?.items || [], withConsortia(groupCompanies));
@@ -226,10 +260,8 @@ export default function HardwarePage() {
       columns: model.tables.estado?.[0]?.columns || [] } });
   };
 
-  // Tablas de la sección, una a la vez; «Precios» (solo quien administra) es una más en Licencias.
-  const canEditPrices = tab === 'licencias' && preferencesReady && hasCap(me, 'hardware');
-  const sectionTables = [...(model?.tables?.[tab] || []),
-    ...(canEditPrices ? [{ id: 'precios', title: 'Precios', rows: data?.licenseStock || [] }] : [])];
+  // Tablas de la sección, una a la vez. Los precios se editan en el engranaje.
+  const sectionTables = model?.tables?.[tab] || [];
   const activeTable = sectionTables.find(table => table.id === tableIds[tab]) ||
     sectionTables.find(table => table.rows.length) || sectionTables[0];
 
@@ -239,7 +271,7 @@ export default function HardwarePage() {
   const visibleCards = (model.cards[tab] || []).filter(config => hasChartData(config, data, period));
   const cardCount = visibleCards.reduce((cells, config) => cells + (config.wide && cardCols > 1 ? 2 : 1), 0);
   const cardRows = Math.max(1, Math.ceil(cardCount / cardCols));
-  const fitCards = !!snapshot && tab !== 'explorar' && (tab === 'resumen' || viewMode === 'charts') &&
+  const fitCards = !!snapshot && !['explorar', 'config'].includes(tab) && (tab === 'resumen' || viewMode === 'charts') &&
     cardCols > 1 && !(tab === 'resumen' && views.length);
   const cardsHeight = useFit(cardsRef, fitCards, cardRows * 200 + (cardRows - 1) * 12,
     [tab, viewMode, cardCount, cardCols, company, type, period, filter, busy]);
@@ -264,30 +296,45 @@ export default function HardwarePage() {
 
   return <div className="hw-page">
     <div className="hw-toolbar">
-      <h1>Hardware</h1>
+      <h1>{tab === 'config' ? 'Configuración de Hardware' : 'Hardware'}</h1>
       {snapshot && <span className="hw-date">Foto al {dateLabel(snapshot.generatedAt)}</span>}
-      <button type="button" className="btn" disabled={busy} onClick={() => update()}>
-        {busy ? 'Actualizando…' : 'Actualizar ahora'}
-      </button>
-      <button type="button" className="btn" disabled={busy} onClick={() => upload.current?.click()}>
-        Cargar nómina
-      </button>
-      <input className="hw-file" type="file" accept=".xlsx" ref={upload}
-        aria-label="Cargar nómina Excel" onChange={event => update(event.target.files?.[0])} />
+      {!scope && <>
+        <button type="button" className="btn" disabled={busy} onClick={() => update()}>
+          {busy ? 'Actualizando…' : 'Actualizar ahora'}
+        </button>
+        <button type="button" className="btn" disabled={busy} onClick={() => upload.current?.click()}>
+          Cargar nómina
+        </button>
+        <input className="hw-file" type="file" accept=".xlsx" ref={upload}
+          aria-label="Cargar nómina Excel" onChange={event => update(event.target.files?.[0])} />
+      </>}
+      {hardwareAdmin && !scope && <button type="button" className="btn hw-gear"
+        aria-pressed={tab === 'config'} disabled={!preferencesReady}
+        onClick={() => { setTab(tab === 'config' ? 'resumen' : 'config'); setFilter(null); }}>
+        <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="1.8"
+          strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+          <circle cx="12" cy="12" r="3" />
+          <path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z" />
+        </svg>
+        {tab === 'config' ? 'Volver al tablero' : 'Configuración'}
+      </button>}
     </div>
     {error && <div role="alert" className="alert">{error}</div>}
-    {snapshot && <>
+    {snapshot && tab === 'config' && <HardwareConfig groups={groups} items={snapshot.items || []}
+      skus={data.licenseStock || []} saving={saving} onSave={saveSettings}
+      settings={{ excludedPositions: positions, licensePrices: prices, groupCompanies, invoiceCompanies, equipmentTypes }} />}
+    {snapshot && tab !== 'config' && <>
       <div className="hw-toolbar hw-filters">
-        <label>
+        {fixedCompany ? <span className="hw-fixed-company">Empresa <b>{fixedCompany.shortName}</b></span> : <label>
           Empresa
-          <SearchSelect aria-label="Empresa" value={company} options={companyOptions(snapshot.items, withConsortia(groupCompanies), item =>
+          <SearchSelect aria-label="Empresa" value={company} options={companyOptions(boardItems, groups, item =>
             periodYears(period).includes(dateParts(item.purchaseDate)?.year))}
             onChange={value => { setCompany(value); setFilter(null); }} />
-        </label>
+        </label>}
         <label>
           Tipo
           <SearchSelect aria-label="Tipo de equipo" value={type} onChange={value => { setType(value); setFilter(null); }}
-            options={[{ value: '', label: 'Todos' }, ...HARDWARE_TYPES
+            options={[{ value: '', label: 'Todos' }, ...equipmentTypes
               .map(value => ({ value, label: typeLabel(value) }))]} />
         </label>
         <PeriodControl period={period} years={availableYears(snapshot)} today={today}
@@ -298,7 +345,7 @@ export default function HardwarePage() {
           }} />
       </div>
       <nav className="segmented hw-tabs" role="tablist" aria-label="Secciones de Hardware">
-        {TABS.map(([key, label]) => <button key={key} type="button" role="tab" aria-selected={tab === key}
+        {tabs.map(([key, label]) => <button key={key} type="button" role="tab" aria-selected={tab === key}
           className={`segmented-btn ${tab === key ? 'active' : ''}`}
           onClick={() => { setTab(key); setFilter(null); }}>{label}</button>)}
       </nav>
@@ -319,16 +366,9 @@ export default function HardwarePage() {
             </button>
           ))}
         </div>
-        {tab === 'calidad' && viewMode === 'tables' && hasCap(me, 'hardware') && <button
-          type="button" className="btn" disabled={!preferencesReady || saving}
-          onClick={() => setEditingCompanies(true)}>Empresas del grupo</button>}
         {tab === 'personas' && <Help text={
           'Cada persona cuenta en el primer requisito que le falta: computadora, correo, cuenta activa y licencia.'
         } />}
-        {tab === 'personas' && viewMode === 'tables' && (
-          <button type="button" className="btn" disabled={!preferencesReady || saving}
-            onClick={() => setEditingPositions(true)}>Cargos excluidos</button>
-        )}
       </div>}
       {tab === 'licencias' && <div className="hw-toolbar">
         <label>País
@@ -358,7 +398,7 @@ export default function HardwarePage() {
           </span>
         ))}
       </div>}
-      {tab === 'cierre' && <Closure canEdit={hasCap(me, 'hardware')} />}
+      {tab === 'cierre' && !scope && <Closure canEdit={hasCap(me, 'hardware')} />}
       {!['explorar', 'cierre'].includes(tab) && (tab === 'resumen' || viewMode === 'charts') && <>
         <SectionKpis tab={tab} canRecover={canRecover} data={data} period={period} snapshot={snapshot} model={model} onOpen={openKpi} />
         {tab === 'licencias' && <LicenseInventory scope={licenseScope} />}
@@ -379,18 +419,8 @@ export default function HardwarePage() {
             {table.title} <b>{table.rows.length.toLocaleString('es')}</b>
           </button>)}
         </nav>}
-        {activeTable && activeTable.id !== 'precios' &&
-          <Table key={activeTable.id} {...activeTable} filename={`hardware-${activeTable.id}`} fill />}
+        {activeTable && <Table key={activeTable.id} {...activeTable} filename={`hardware-${activeTable.id}`} fill />}
       </>}
-      {activeTable?.id === 'precios' && viewMode === 'tables' && <LicensePrices prices={prices}
-        skus={data.licenseStock} saving={saving} onSave={async licensePrices => {
-          setSaving(true);
-          try {
-            const result = await api.saveHardwareSettings({ excludedPositions: positions, licensePrices, groupCompanies });
-            setPrices(hardwareSettings(result).licensePrices);
-          } catch (failure) { setError(failure.message); }
-          finally { setSaving(false); }
-        }} />}
       {tab === 'explorar' && <Explorer config={explorer} onChange={setExplorer}
         data={data} period={period} onSave={saveExplorer}
         saving={saving || !preferencesReady} />}
@@ -418,27 +448,6 @@ export default function HardwarePage() {
           </div>)}
         </div>
       </section>}
-      {editingCompanies && <GroupCompanies companies={groupCompanies} items={snapshot.items} saving={saving}
-        onClose={() => setEditingCompanies(false)} onSave={async next => {
-          setSaving(true);
-          try {
-            const result = await api.saveHardwareSettings({ excludedPositions: positions, licensePrices: prices, groupCompanies: next });
-            setGroupCompanies(hardwareSettings(result).groupCompanies);
-            setCompany(''); setFilter(null); setEditingCompanies(false);
-          } catch (failure) { setError(failure.message); }
-          finally { setSaving(false); }
-        }} />}
-      {editingPositions && <ExcludedPositions positions={positions} saving={saving}
-        onClose={() => setEditingPositions(false)} onSave={async excludedPositions => {
-          setSaving(true);
-          try {
-            const result = await api.saveHardwareSettings({ excludedPositions, licensePrices: prices, groupCompanies });
-            setPositions(hardwareSettings(result).excludedPositions);
-            setEditingPositions(false);
-            setFilter(null);
-          } catch (failure) { setError(failure.message); }
-          finally { setSaving(false); }
-        }} />}
     </>}
     {!snapshot && !busy && <p className="hw-empty">
       Aún no hay foto. Actualiza ahora y carga la nómina del mes.

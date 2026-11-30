@@ -1,5 +1,5 @@
 import { useEffect } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, Navigate } from 'react-router-dom'
 import { useMsal } from '@azure/msal-react'
 import { useAuthz } from '../utils/authz'
 import { requestLogout } from '../authConfig'
@@ -15,8 +15,11 @@ export default function ModulesPage() {
   const account = instance.getActiveAccount() || accounts[0] || preview
   const settings = window.__APP_CONFIG__?.hubModules || {}
   const { module: helpdesk, pending: helpdeskPending } = useHelpdeskAccess(instance, account, me, settings)
-  const modules = [...availableModules(account, me, settings), ...(helpdesk ? [helpdesk] : [])]
+  const hardwareOnly = Boolean(me?.hardwareScope) && !(me.sections === '*' || me.sections?.length)
+  const modules = [...availableModules(account, me, settings), ...(helpdesk && !hardwareOnly ? [helpdesk] : [])]
   useEffect(() => { document.title = 'RIPCONCIV · Hub corporativo' }, [])
+  // Solo Hardware (acceso por empresa o proyecto): entra directo, sin pasar por la portada.
+  if (!loading && hardwareOnly && modules.length === 1) return <Navigate to="/hardware" replace />
   return <div className="hub-selector">
     <a className="hub-skip" href="#hub-modules">Ir a los módulos</a>
     <header className="hub-header"><div className="hub-brand"><img className="only-light" src="/brands/ripconciv/centrada-positivo-azul.png" alt="RIPCONCIV" /><img className="only-dark" src="/brands/ripconciv/centrada-blanco.png" alt="RIPCONCIV" /><span>Hub corporativo</span></div><div className="hub-account"><span>{account?.name || account?.username}</span><button className="btn btn-ghost" onClick={requestLogout}>Cerrar sesión</button></div></header>

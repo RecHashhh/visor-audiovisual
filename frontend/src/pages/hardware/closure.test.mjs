@@ -48,7 +48,7 @@ test('reparaciones: une RIP_TIC con lo completado por TI y las no registradas', 
 test('Word: secciones, textos vacíos, escape XML y paquete válido', () => {
   const model = closureRows(data, manual);
   const xml = documentXml(model, { month: '2026-09', signer: 'Martín Lovato' });
-  assert.match(xml, /No existieron compras de computadores en el mes de septiembre 2026/);
+  assert.match(xml, /No existieron compras de equipos en el mes de septiembre 2026/);
   assert.match(xml, /No existen novedades importantes en el mes de septiembre 2026/);
   assert.match(xml, /Daño &lt;placa&gt; &amp; &quot;SSD&quot;/);
   assert.ok(!xml.includes('<placa>'));
