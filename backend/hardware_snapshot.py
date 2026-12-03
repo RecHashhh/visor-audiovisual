@@ -152,7 +152,9 @@ def person_status(computers, email, account):
 
 # Consorcios con personal propio (no está en la nómina de RIPCON). Se reconocen por el proyecto de la asignación.
 CONSORTIA = [('CONFLUENCIA', 'CONFLUENCIA'), ('PPCCPP', 'PPCCPP'), ('OBRAS EC', 'OBRAS-EC'), ('OBRASEC', 'OBRAS-EC'),
-             ('METRO DE QUITO', 'CFMQ')]  # CFMQ: Consorcio Ferroviario Metro de Quito
+             ('METRO DE QUITO', 'CFMQ'),  # CFMQ: Consorcio Ferroviario Metro de Quito
+             # Quinto Puente: tiene RUC y es empresa del grupo; se usa su razón social para que caiga en ella (y no en «Revisar»).
+             ('PUENTE DAULE', 'CONSORCIO PUENTE DAULE - GUAYAQUIL II')]
 
 
 def consortium(project_text):

@@ -21,7 +21,10 @@ const LEGACY_COMPANIES = [
   ['0920349388', 'MARTIN LOVATO BALSECA'],
   ['', 'HISPANA DE SEGUROS S.A'],
 ];
-const canonical = text => normalizeSearch(text).replace(/[^a-z0-9]/g, '');
+const canonical = text => {
+  const key = normalizeSearch(text).replace(/[^a-z0-9]/g, '');
+  return key.includes('metrodequito') ? 'cfmq' : key;
+};
 export const NO_COMPANY = 'Sin empresa';
 export const OTHER_COMPANY = 'Otro registro (revisar)';
 

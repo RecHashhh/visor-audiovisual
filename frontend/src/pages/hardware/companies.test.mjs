@@ -10,6 +10,14 @@ const items = [
   { id: 5, companies: ['HISPANA DE SEGUROS S.A'] },
   { id: 6, companies: [{ name: 'Razón social nueva', ruc: '0992480440001' }] },
 ];
+test('Metro de Quito y su razón social se reconocen como CFMQ', () => {
+  const all = [...groups, { ruc: 'consorcio:CFMQ', shortName: 'CFMQ' }];
+  const snapshot = { items: [], coverage: { people: [
+    { cedula: '0123456789', company: 'METRO DE QUITO' },
+    { cedula: '0223456789', company: 'Consorcio Ferroviario Metro de Quito' },
+  ] } };
+  assert.equal(prepareCompanies(snapshot, all, 'consorcio:CFMQ').coverage.people.length, 2);
+});
 test('filtro clasifica grupo, sin empresa y registros para revisar, con conteos', () => {
   const options = companyOptions(items, groups);
   assert.equal(options.find(row => row.value === groups[0].ruc).count, 1);

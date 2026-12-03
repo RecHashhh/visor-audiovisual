@@ -1,4 +1,5 @@
 import SearchSelect from '../components/SearchSelect';
+import PayrollImport from './hardware/PayrollImport';
 import { areaStatus } from './hardware/areaStatus';
 import HardwareConfig from './hardware/HardwareConfig';
 import { addCompanyQuality } from './hardware/companyModel';
@@ -68,7 +69,7 @@ export default function HardwarePage() {
   const [preferencesReady, setPreferencesReady] = useState(false);
   const [saving, setSaving] = useState(false);
   const [explorer, setExplorer] = useState(INITIAL_VIEW);
-  const upload = useRef(null);
+  const [payrollOpen, setPayrollOpen] = useState(false);
   const viewMode = modes[tab] || 'charts';
   // Acceso por empresa o proyecto: el servidor ya entrega solo sus equipos; aquí se acotan pestañas y acciones.
   const scope = me?.hardwareScope || null;
@@ -138,21 +139,16 @@ export default function HardwarePage() {
     return () => window.removeEventListener('popstate', restore);
   }, [snapshot]);
 
-  const update = async file => {
-    if (file && (!file.name.toLowerCase().endsWith('.xlsx') || file.size > 10 * 1024 * 1024)) {
-      setError('Selecciona un .xlsx de máximo 10 MB');
-      return;
-    }
+  const update = async () => {
     setBusy(true);
     setError('');
     try {
-      const next = await (file ? api.uploadHardwarePayroll(file) : api.refreshHardware());
+      const next = await api.refreshHardware();
       setSnapshot(next);
       if (!snapshot) setPeriod(initialPeriod(next));
     } catch (failure) { setError(failure.message); }
     finally {
       setBusy(false);
-      if (upload.current) upload.current.value = '';
     }
   };
 
@@ -308,13 +304,14 @@ export default function HardwarePage() {
         <button type="button" className="btn" disabled={busy} onClick={() => update()}>
           {busy ? 'Actualizando…' : 'Actualizar ahora'}
         </button>
-        <button type="button" className="btn" disabled={busy} onClick={() => upload.current?.click()}>
+        <button type="button" className="btn" disabled={busy} onClick={() => setPayrollOpen(true)}>
           Cargar nómina
         </button>
-        <input className="hw-file" type="file" accept=".xlsx" ref={upload}
-          aria-label="Cargar nómina Excel" onChange={event => update(event.target.files?.[0])} />
       </>}
     </div>
+    {payrollOpen && <PayrollImport groups={groups} onClose={() => setPayrollOpen(false)} onSaved={next => {
+      setSnapshot(next); if (!snapshot) setPeriod(initialPeriod(next));
+    }} />}
     {error && <div role="alert" className="alert">{error}</div>}
     {configMode && <HardwareConfig ready={preferencesReady && Boolean(snapshot)} groups={groups} items={snapshot?.items || []}
       loadError={!busy ? error : ''} onDirtyChange={setConfigDirty}
@@ -392,6 +389,8 @@ export default function HardwarePage() {
           <span key={key} className={source.error ? 'hw-source-error' : ''}>
             {key === 'nomina' ? 'Nómina' : key === 'graph' ? 'Microsoft 365' : 'RIP_TIC'}:
             {' '}{source.error || dateLabel(source.generatedAt)}
+            {key === 'nomina' && source.files?.length > 0 && <Help text={source.files.map(file =>
+              `${file.company || 'Carga general'} · ${file.filename} · ${file.uploadedAt ? dateLabel(file.uploadedAt) : 'Sin fecha'} · ${file.people} personas${file.error ? ` · ${file.error}` : ''}`).join('\n')} />}
           </span>
         ))}
       </div>}

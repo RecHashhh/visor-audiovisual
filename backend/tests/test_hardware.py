@@ -109,6 +109,12 @@ class HardwareTests(unittest.TestCase):
         self.assertEqual(people['0100000003']['emailSource'], 'M365 por nombre')
         self.assertEqual(people['0900000001']['email'], 'aperez@ripconciv.com')  # «aperez» = inicial + apellido desempata
 
+    def test_puente_daule_project_maps_to_group_company(self):
+        mesa = {'items': [{'id': 1, 'code': 'LT1', 'type': 'LAPTOP', 'active': True}],
+                'assignments': [{'itemId': 1, 'cedula': '0100000007', 'projectName': 'PDG2 CONSORCIO PUENTE DAULE -GYE II'}]}
+        item = build_snapshot(mesa, [])['items'][0]
+        self.assertEqual((item['companies'], item['companySource']), (['CONSORCIO PUENTE DAULE - GUAYAQUIL II'], 'Consorcio (proyecto)'))
+
     def test_out_of_payroll_shows_custodian_project_and_consortium(self):
         mesa = {'items': [{'id': i, 'code': f'LT{i}', 'type': 'LAPTOP', 'active': True} for i in (1, 2, 3)],
                 'assignments': [{'itemId': 1, 'cedula': '0100000004', 'projectCode': '99001', 'projectName': 'CENTRAL - CONSORCIO FERROVIARIO METRO DE QUITO'},

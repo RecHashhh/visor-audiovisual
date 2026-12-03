@@ -123,7 +123,10 @@ export const api = {
   saveHardwareClosure: (month, patch) => apiFetch(`/api/hardware/closure?month=${encodeURIComponent(month)}`, {
     method: 'POST', body: JSON.stringify(patch),
   }),
-  uploadHardwarePayroll: file => apiFetch('/api/hardware/nomina', { method: 'POST', headers: { 'Content-Type': 'application/octet-stream' }, body: file }),
+  analyzeHardwarePayroll: data => apiFetch('/api/hardware/nomina/analizar', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(data) }),
+  uploadHardwarePayroll: data => apiFetch('/api/hardware/nomina', { method: 'POST', headers: { 'Content-Type': data instanceof Blob ? 'application/octet-stream' : 'application/json' }, body: data instanceof Blob ? data : JSON.stringify(data) }),
+  listHardwarePayrolls: () => apiFetch('/api/hardware/nomina/cargas'),
+  deleteHardwarePayroll: company => apiFetch(`/api/hardware/nomina/cargas?company=${encodeURIComponent(company)}`, { method: 'DELETE' }),
   // Etiquetas de clasificación de Obra (sin caché de cliente).
   getTags: () => apiFetch('/api/tags'),
   lookupTags: paths => apiFetch('/api/tags/lookup', { method: 'POST', body: JSON.stringify({ paths }) }),

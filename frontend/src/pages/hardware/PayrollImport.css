@@ -1,0 +1,47 @@
+.modal-overlay:has(.hw-nom-root) { padding: 12px; }
+.modal:has(.hw-nom-root) { width: min(1120px, calc(100vw - 24px)); max-width: 1120px; max-height: calc(100dvh - 24px); }
+.modal:has(.hw-nom-root) .modal-body { min-height: 0; overflow-y: auto; }
+.hw-nom-root { min-width: 0; color: var(--text); }
+.hw-nom-root * { box-sizing: border-box; }
+.hw-nom-root h3 { font-size: 14px; margin: 14px 0 8px; }
+.hw-nom-steps { display: flex; padding: 0; margin: 0 0 16px; list-style: none; gap: 20px; color: var(--text-dim); font-size: 14px; }
+.hw-nom-steps [aria-current] { color: var(--accent); font-weight: 700; }
+.hw-nom-company { display: block; max-width: 360px; font-size: 14px; }
+.hw-nom-company .ss-root { margin-top: 6px; }
+.hw-nom-company .ss-popup ul { max-height: 180px; }
+.hw-nom-drop { display: flex; flex-direction: column; align-items: center; padding: 24px 12px; gap: 8px; margin-top: 16px; border: 1px dashed var(--border-hi); border-radius: var(--radius); background: var(--bg2); cursor: pointer; }
+.hw-nom-drop span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hw-nom-drop input { max-width: 100%; font-size: 13px; }
+.hw-nom-root small { color: var(--text-dim); font-size: 12px; }
+.hw-nom-loads { max-height: 200px; overflow: auto; }
+.hw-nom-load { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 0; border-bottom: 1px solid var(--border); }
+.hw-nom-load > div:first-child { display: grid; gap: 3px; min-width: 0; }
+.hw-nom-load strong, .hw-nom-load span, .hw-nom-summary { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.hw-nom-actions { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.hw-nom-tabs { display: flex; overflow: auto; border-bottom: 1px solid var(--border); }
+.hw-nom-tabs button { flex: 0 0 auto; max-width: 220px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; border: 1px solid var(--border); border-radius: 4px 4px 0 0; padding: 8px 14px; background: var(--bg2); color: var(--text-dim); cursor: pointer; }
+.hw-nom-tabs [aria-selected="true"] { color: var(--accent); border-bottom-color: var(--accent); background: var(--bg3); }
+.hw-nom-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; font-size: 12px; margin: 10px 0; }
+.hw-nom-controls label { display: flex; align-items: center; gap: 6px; }
+.hw-nom-controls input[type="number"] { width: 72px; background: var(--bg2); color: var(--text); border: 1px solid var(--border); border-radius: 4px; padding: 5px; }
+.hw-nom-grid { overflow: auto; max-height: min(26dvh, 250px); border: 1px solid var(--border); }
+.hw-nom-grid table { border-collapse: separate; border-spacing: 0; table-layout: fixed; width: max-content; min-width: 100%; font-size: 12px; }
+.hw-nom-grid td, .hw-nom-grid th { min-width: 145px; max-width: 180px; height: 28px; padding: 4px 8px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; border-right: 1px solid var(--border); border-bottom: 1px solid var(--border); }
+.hw-nom-grid thead th { position: sticky; top: 0; z-index: 1; background: var(--bg3); }
+.hw-nom-grid tbody th { min-width: 44px; max-width: 44px; position: sticky; left: 0; background: var(--bg3); }
+.hw-nom-grid tbody th button { border: 0; background: transparent; color: var(--accent); cursor: pointer; }
+.hw-nom-header { background: color-mix(in srgb, var(--accent) 18%, var(--bg)); }
+.hw-nom-mapping { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px 16px; margin-top: 14px; }
+.hw-nom-mapping > label { display: grid; grid-template-columns: 95px minmax(0, 1fr); align-items: center; gap: 4px; min-width: 0; font-size: 12px; }
+.hw-nom-mapping .ss-root { width: 100%; min-width: 0; max-width: 210px; }
+.hw-nom-mapping .ss-control { font-size: 12px; min-height: 30px; padding: 4px 7px; }
+.hw-nom-mapping .ss-popup { top: auto; bottom: calc(100% + 4px); }
+.hw-nom-mapping .ss-popup ul { max-height: 150px; }
+.hw-nom-mapping small { grid-column: 2; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hw-nom-stats { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 8px; margin: 12px 0; }
+.hw-nom-stats div { display: grid; gap: 4px; padding: 12px; background: var(--bg2); border: 1px solid var(--border); border-radius: var(--radius); }
+.hw-nom-stats strong { font-size: 22px; }.hw-nom-stats span { font-size: 12px; }
+.hw-nom-invalid { max-height: 120px; overflow: auto; font-size: 12px; overflow-wrap: anywhere; }
+.hw-nom-sample { max-height: 34dvh; }
+@media (max-width: 760px) { .hw-nom-mapping { grid-template-columns: repeat(2, minmax(0, 1fr)); }.hw-nom-mapping > label { grid-template-columns: 1fr; }.hw-nom-mapping small { grid-column: 1; }.hw-nom-stats { grid-template-columns: repeat(3, minmax(0, 1fr)); }.hw-nom-load { flex-wrap: wrap; }.hw-nom-steps { gap: 12px; font-size: 12px; } }
+@media (max-width: 420px) { .hw-nom-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); } }

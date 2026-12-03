@@ -4601,11 +4601,71 @@ def _hardware_blob(name):
 
 
 def _hardware_read_payroll():
+    from hardware_snapshot import parse_payroll
+    from payroll_import import merge_payrolls, parse_with_config
+    loads = []
     try:
         stream = _hardware_blob("nomina.xlsx").download_blob(timeout=10)
-        return stream.readall(), stream.properties.last_modified.isoformat()
+        modified = stream.properties.last_modified.isoformat()
+        try:
+            loads.append({'filename': 'nomina.xlsx', 'uploadedAt': modified, 'people': parse_payroll(stream.readall())})
+        except Exception:
+            loads.append({'filename': 'nomina.xlsx', 'uploadedAt': modified, 'error': 'No se pudo leer la carga general'})
     except ResourceNotFoundError:
-        return None
+        pass
+    for load in _hardware_payroll_loads():
+        if load.get('error'):
+            loads.append(load)
+            continue
+        try:
+            raw = _hardware_blob(load['_blob']).download_blob(timeout=10).readall()
+            parsed = parse_with_config(raw, load['filename'], load['config'], load['company'])
+            loads.append({**load, 'people': parsed['people']})
+        except Exception:
+            loads.append({**load, 'error': 'No se pudo leer esta carga de nómina'})
+    return merge_payrolls(loads) if loads else None
+
+
+def _hardware_payroll_loads():
+    """Metadatos solamente; un manifiesto dañado no impide leer las otras empresas."""
+    prefix = f"{CONFIG_PREFIX.strip('/')}/hardware/nomina/"
+    container = get_blob_service().get_container_client(CONTAINER)
+    result = []
+    for blob in container.list_blobs(name_starts_with=prefix):
+        if not blob.name.endswith('.json'):
+            continue
+        key = blob.name[len(prefix):-5]
+        try:
+            meta = json.loads(_hardware_blob(f'nomina/{key}.json').download_blob(timeout=10).readall())
+            if not isinstance(meta, dict) or not isinstance(meta.get('company'), str) or not isinstance(meta.get('config'), dict) or not isinstance(meta.get('filename'), str) or not isinstance(meta.get('uploadedAt'), str) or not isinstance(meta.get('stats'), dict):
+                raise ValueError('Metadatos inválidos')
+            # Nunca se usa una ruta del manifiesto para acceder al almacenamiento.
+            from pathlib import Path
+            meta['_blob'] = f"nomina/{key}{Path(meta['filename']).suffix.lower()}"
+            result.append(meta)
+        except Exception:
+            result.append({'company': key, 'filename': '', 'error': 'Metadatos de nómina dañados'})
+    return result
+
+
+def _hardware_payroll_request(req):
+    if len(req.get_body()) > 14 * 1024 * 1024:
+        raise OverflowError('Máximo 10 MB')
+    try:
+        body = req.get_json()
+    except ValueError as exc:
+        raise ValueError('La solicitud de nómina no es válida') from exc
+    if not isinstance(body, dict):
+        raise ValueError('La solicitud de nómina no es válida')
+    try:
+        raw = base64.b64decode(body.get('base64', ''), validate=True)
+    except Exception as exc:
+        raise ValueError('El contenido del archivo es inválido') from exc
+    if len(raw) > 10 * 1024 * 1024:
+        raise OverflowError('Máximo 10 MB')
+    if not raw:
+        raise ValueError('Selecciona un archivo de máximo 10 MB')
+    return body, raw
 
 
 def _hardware_refresh():
@@ -4828,25 +4888,97 @@ def hardware_nomina(req: func.HttpRequest) -> func.HttpResponse:
     if error is not None:
         return error
     from hardware_snapshot import parse_payroll
+    from payroll_import import parse_with_config, company_key
+    from pathlib import Path
+    body = {}
     try:
         raw = req.get_body()
         if len(raw) > 14 * 1024 * 1024:
             return err("Máximo 10 MB", 413)
         if 'application/json' in req.headers.get('Content-Type', '').lower():
-            raw = base64.b64decode(req.get_json().get('base64', ''), validate=True)
+            body, raw = _hardware_payroll_request(req)
         if len(raw) > 10 * 1024 * 1024:
             return err("Máximo 10 MB", 413)
-        parse_payroll(raw)
+        if body.get('config') is not None:
+            company = str(body.get('company') or '').strip()
+            key = company_key(company)
+            if not key:
+                raise ValueError('Selecciona una empresa')
+            parsed = parse_with_config(raw, body.get('filename', ''), body['config'], company)
+        else:
+            if body.get('company'):
+                raise ValueError('Falta la configuración de las columnas de nómina')
+            parse_payroll(raw)
+    except OverflowError as exc:
+        return err(str(exc), 413)
+    except ValueError as exc:
+        return err(str(exc), 400)
     except Exception:
         return err("Excel inválido: revisa la hoja Ecuador y los encabezados de nómina", 400)
     try:
-        _hardware_blob("nomina.xlsx").upload_blob(raw, overwrite=True, content_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
+        if body.get('config') is not None:
+            filename = body['filename']
+            _hardware_blob(f'nomina/{key}{Path(filename).suffix.lower()}').upload_blob(raw, overwrite=True)
+            meta = {'company': company, 'filename': filename, 'config': body['config'],
+                    'uploadedBy': (get_caller(req) or {}).get('email', ''),
+                    'uploadedAt': datetime.now(timezone.utc).isoformat(), 'stats': parsed['stats']}
+            _hardware_blob(f'nomina/{key}.json').upload_blob(json.dumps(meta, ensure_ascii=False), overwrite=True, content_type='application/json')
+        else:
+            _hardware_blob("nomina.xlsx").upload_blob(raw, overwrite=True, content_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
         return ok(_hardware_refresh())
     except RuntimeError as exc:
         return err("Nómina guardada. " + str(exc), 409)
     except Exception:
         logging.exception("hardware_nomina")
         return err("No se pudo guardar o recalcular la nómina", 500)
+
+
+@app.route(route="hardware/nomina/analizar", methods=["POST", "OPTIONS"])
+def hardware_nomina_analyze(req: func.HttpRequest) -> func.HttpResponse:
+    if req.method == 'OPTIONS':
+        return ok({})
+    _, error = _hardware_full(req)
+    if error is not None:
+        return error
+    from payroll_import import analyze, parse_with_config
+    try:
+        body, raw = _hardware_payroll_request(req)
+        if body.get('config') is not None:
+            parsed = parse_with_config(raw, body.get('filename', ''), body['config'], str(body.get('company') or ''))
+            return ok({'stats': parsed['stats'], 'sample': parsed['people'][:10]})
+        return ok(analyze(raw, body.get('filename', ''), body.get('headerRows')))
+    except OverflowError as exc:
+        return err(str(exc), 413)
+    except ValueError as exc:
+        return err(str(exc), 400)
+    except Exception:
+        return err('No se pudo analizar el archivo de nómina', 400)
+
+
+@app.route(route="hardware/nomina/cargas", methods=["GET", "DELETE", "OPTIONS"])
+def hardware_nomina_loads(req: func.HttpRequest) -> func.HttpResponse:
+    if req.method == 'OPTIONS':
+        return ok({})
+    _, error = _hardware_full(req)
+    if error is not None:
+        return error
+    from payroll_import import company_key
+    try:
+        if req.method == 'GET':
+            return ok({'loads': [{k: v for k, v in load.items() if k not in ('_blob', 'config')} for load in _hardware_payroll_loads()]})
+        key = company_key(req.params.get('company', ''))
+        if not key:
+            return err('Selecciona una empresa', 400)
+        for ext in ('.json', '.xlsx', '.xlsm', '.csv', '.txt'):
+            try:
+                _hardware_blob(f'nomina/{key}{ext}').delete_blob(timeout=10)
+            except ResourceNotFoundError:
+                pass
+        return ok(_hardware_refresh())
+    except RuntimeError as exc:
+        return err('Carga quitada. ' + str(exc), 409)
+    except Exception:
+        return err('No se pudo consultar o quitar la carga de nómina', 500)
 
 
 @app.timer_trigger(schedule=HARDWARE_REFRESH_CRON, arg_name="timer", run_on_startup=False, use_monitor=True)

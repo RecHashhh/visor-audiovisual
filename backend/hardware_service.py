@@ -101,6 +101,8 @@ def refresh(read_payroll, mesa_url, mesa_token, token_provider, target_areas=Non
         raw = read_payroll()
         if raw is None:
             raise ValueError('Aún no se ha subido la nómina')
+        if isinstance(raw, dict):
+            return raw
         content, modified = raw if isinstance(raw, tuple) else (raw, None)
         return {'people': parse_payroll(content), 'generatedAt': modified}
     pool = ThreadPoolExecutor(max_workers=3)
@@ -117,6 +119,8 @@ def refresh(read_payroll, mesa_url, mesa_token, token_provider, target_areas=Non
             value = job.result()
             values[name] = value['people'] if name == 'nomina' else value
             sources[name] = {'generatedAt': value.get('generatedAt') or datetime.now(timezone.utc).isoformat(), 'counts': {k: len(v) for k, v in value.items() if isinstance(v, list)}}
+            if name == 'nomina' and 'files' in value:
+                sources[name]['files'] = value['files']
             if value.get('signInError'):
                 sources[name]['signInError'] = value['signInError']
             if value.get('error'):
