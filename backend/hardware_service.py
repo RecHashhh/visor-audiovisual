@@ -94,7 +94,7 @@ def fetch_graph(token_provider):
     return result
 
 
-def refresh(read_payroll, mesa_url, mesa_token, token_provider, target_areas=None):
+def refresh(read_payroll, mesa_url, mesa_token, token_provider, target_areas=None, settings=None):
     sources = {}
     values = {'mesa': {}, 'graph': {}, 'nomina': None}
     def payroll():
@@ -128,4 +128,4 @@ def refresh(read_payroll, mesa_url, mesa_token, token_provider, target_areas=Non
         except Exception as exc:
             logging.warning('Hardware fuente %s: %s', name, type(exc).__name__)
             sources[name] = {'error': str(exc) if isinstance(exc, ValueError) else 'Fuente no disponible; revisar el servicio y sus permisos'}
-    return build_snapshot(values['mesa'], values['nomina'], values['graph'].get('users', []), values['graph'].get('skus', []), sources, target_areas=target_areas)
+    return build_snapshot(values['mesa'], values['nomina'], values['graph'].get('users', []), values['graph'].get('skus', []), sources, target_areas=target_areas, settings=settings)

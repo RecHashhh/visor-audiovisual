@@ -111,6 +111,8 @@ export const api = {
   saveHardwareSettings: body => apiFetch('/api/hardware/settings', {
     method: 'POST', body: JSON.stringify(body),
   }),
+  getHardwareAccessStatus: email => apiFetch(`/api/hardware/access/status?email=${encodeURIComponent(email)}`),
+  inviteHardwareAccess: email => apiFetch('/api/hardware/access/invite', { method: 'POST', body: JSON.stringify({ email }) }),
   getHardwareAccess: () => apiFetch('/api/hardware/access'),
   saveHardwareAccess: body => apiFetch('/api/hardware/access', { method: 'POST', body: JSON.stringify(body) }),
   getHardwareViews: () => apiFetch('/api/hardware/views'),

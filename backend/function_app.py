@@ -4582,17 +4582,19 @@ def upload_remote_media_batch(req: func.HttpRequest) -> func.HttpResponse:
 _hardware_lock = Lock()
 _hardware_cached = None
 _hardware_cached_at = 0
-_hardware_body = None  # ((id de la foto, vieja), bytes): la foto pesa MB; se serializa una vez
+_hardware_body = None  # ((id de foto, vieja, preferencias), bytes, foto): conservar caché hasta que cambien los datos o las reglas
 
 
-def _hardware_response(snapshot, stale):
+def _hardware_response(snapshot, stale, settings=None):
     global _hardware_body
-    key = (id(snapshot), stale)
+    key = (id(snapshot), stale, settings)
     if _hardware_body is None or _hardware_body[0] != key:
-        body = json.dumps({**snapshot, "stale": stale}, ensure_ascii=False, separators=(",", ":"), default=str)
-        _hardware_body = (key, body.encode("utf-8"))
+        from hardware_companies import apply_company_settings
+        resolved = apply_company_settings(snapshot, settings) if settings is not None else snapshot
+        body = json.dumps({**resolved, "stale": stale}, ensure_ascii=False, separators=(",", ":"), default=str)
+        _hardware_body = (key, body.encode("utf-8"), snapshot)
     return func.HttpResponse(body=_hardware_body[1], status_code=200,
-                             headers={**cors_headers(), "Content-Type": "application/json; charset=utf-8"})
+                             headers={**cors_headers(), "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store"})
 HARDWARE_REFRESH_CRON = os.environ.get("HARDWARE_REFRESH_CRON", "0 0 6 * * *")
 
 
@@ -4675,7 +4677,7 @@ def _hardware_refresh():
         raise RuntimeError("Ya hay una actualización de Hardware en curso")
     try:
         areas = [a.strip() for a in os.environ.get("HARDWARE_TARGET_AREAS", "").split(",") if a.strip()]
-        snapshot = refresh(_hardware_read_payroll, os.environ.get("MESA_URL", ""), os.environ.get("HARDWARE_SNAPSHOT_TOKEN", ""), uploader._get_graph_token, areas or None)
+        snapshot = refresh(_hardware_read_payroll, os.environ.get("MESA_URL", ""), os.environ.get("HARDWARE_SNAPSHOT_TOKEN", ""), uploader._get_graph_token, areas or None, settings=_hardware_settings())
         # Si la Mesa no respondió, no se pisa una foto buena con una vacía.
         if (snapshot.get("sources", {}).get("mesa") or {}).get("error") and not snapshot.get("items"):
             previous = load_json_blob(f"{CONFIG_PREFIX.strip('/')}/hardware/snapshot.json")
@@ -4689,7 +4691,8 @@ def _hardware_refresh():
         history = {"generatedAt": snapshot["generatedAt"], "kpis": snapshot["kpis"]}
         _hardware_blob(f"history/{datetime.now(timezone.utc):%Y-%m-%d}.json").upload_blob(json.dumps(history, ensure_ascii=False), overwrite=True, content_type="application/json", timeout=10)
         _hardware_cached, _hardware_cached_at = snapshot, time.monotonic()
-        return snapshot
+        from hardware_companies import apply_company_settings
+        return apply_company_settings(snapshot, _hardware_settings())
     finally:
         _hardware_lock.release()
 
@@ -4723,7 +4726,7 @@ def hardware_get(req: func.HttpRequest) -> func.HttpResponse:
         scoped = scope_snapshot(_hardware_cached, perms["hardwareScope"], _hardware_settings())
         return func.HttpResponse(body=json.dumps({**scoped, "stale": False}, ensure_ascii=False, default=str),
                                  status_code=200, headers={**cors_headers(), "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store"})
-    return _hardware_response(_hardware_cached, bool(stale or needs_accounts))
+    return _hardware_response(_hardware_cached, bool(stale or needs_accounts), _hardware_settings())
 
 
 def _hardware_settings():
@@ -4828,6 +4831,35 @@ def hardware_access(req: func.HttpRequest) -> func.HttpResponse:
     except Exception:
         logging.exception("hardware_access")
         return err("No se pudieron cargar o guardar los accesos de Hardware", 500)
+
+
+def _hardware_directory(req, invite=False):
+    if req.method == "OPTIONS":
+        return options_ok()
+    perms, error = require_perms(req, cap="hardware")
+    if error is not None:
+        return error
+    if not hardware_admin(perms):
+        return err("Requiere administrar Hardware", 403)
+    from hardware_directory import account_status, invite_account, email_address
+    try:
+        email = email_address(req.get_json().get("email") if invite else req.params.get("email"))
+        return ok((invite_account if invite else account_status)(email, uploader._get_graph_token()))
+    except ValueError as exc:
+        return err(str(exc), 400)
+    except Exception:
+        logging.exception("hardware_directory")
+        return err("No se pudo consultar Entra. Revisa los permisos de Graph e intenta de nuevo.", 502)
+
+
+@app.route(route="hardware/access/status", methods=["GET", "OPTIONS"])
+def hardware_access_status(req: func.HttpRequest) -> func.HttpResponse:
+    return _hardware_directory(req)
+
+
+@app.route(route="hardware/access/invite", methods=["POST", "OPTIONS"])
+def hardware_access_invite(req: func.HttpRequest) -> func.HttpResponse:
+    return _hardware_directory(req, invite=True)
 
 
 @app.route(route="hardware/refresh", methods=["POST", "OPTIONS"])

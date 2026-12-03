@@ -6,7 +6,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from hardware_preferences import DEFAULT_EXCLUDED_POSITIONS, DEFAULT_GROUP_COMPANIES, LICENSE_PRICES, validate_settings, validate_views
+from hardware_preferences import DEFAULT_CONSORTIA, DEFAULT_COMPANY_ALIASES, DEFAULT_EXCLUDED_POSITIONS, DEFAULT_GROUP_COMPANIES, LICENSE_PRICES, validate_settings, validate_views
 
 
 def card(identity='one'):
@@ -21,9 +21,9 @@ class PreferencesValidationTests(unittest.TestCase):
         self.assertEqual(DEFAULT_EXCLUDED_POSITIONS, [
             'CHOFER', 'LIMPIEZA', 'SERVICIOS GENERALES', 'CONSERJE', 'GUARDIA', 'MENSAJERO',
         ])
-        self.assertEqual(validate_settings({'excludedPositions': [], 'licensePrices': LICENSE_PRICES, 'groupCompanies': DEFAULT_GROUP_COMPANIES, 'invoiceCompanies': [], 'equipmentTypes': ['LAPTOP', 'CPU', 'MONITOR', 'CELULAR']}), {'excludedPositions': [], 'licensePrices': LICENSE_PRICES, 'groupCompanies': DEFAULT_GROUP_COMPANIES, 'invoiceCompanies': [], 'equipmentTypes': ['LAPTOP', 'CPU', 'MONITOR', 'CELULAR']})
+        self.assertEqual(validate_settings({'excludedPositions': [], 'licensePrices': LICENSE_PRICES, 'groupCompanies': DEFAULT_GROUP_COMPANIES, 'invoiceCompanies': [], 'equipmentTypes': ['LAPTOP', 'CPU', 'MONITOR', 'CELULAR'], 'consortia': DEFAULT_CONSORTIA, 'companyAliases': DEFAULT_COMPANY_ALIASES, 'equipmentCompanies': []}), {'excludedPositions': [], 'licensePrices': LICENSE_PRICES, 'groupCompanies': DEFAULT_GROUP_COMPANIES, 'invoiceCompanies': [], 'equipmentTypes': ['LAPTOP', 'CPU', 'MONITOR', 'CELULAR'], 'consortia': DEFAULT_CONSORTIA, 'companyAliases': DEFAULT_COMPANY_ALIASES, 'equipmentCompanies': []})
         self.assertEqual(validate_settings({'excludedPositions': [' Técnico ', 'Técnico']}),
-                         {'excludedPositions': ['Técnico'], 'licensePrices': LICENSE_PRICES, 'groupCompanies': DEFAULT_GROUP_COMPANIES, 'invoiceCompanies': [], 'equipmentTypes': ['LAPTOP', 'CPU', 'MONITOR', 'CELULAR']})
+                         {'excludedPositions': ['Técnico'], 'licensePrices': LICENSE_PRICES, 'groupCompanies': DEFAULT_GROUP_COMPANIES, 'invoiceCompanies': [], 'equipmentTypes': ['LAPTOP', 'CPU', 'MONITOR', 'CELULAR'], 'consortia': DEFAULT_CONSORTIA, 'companyAliases': DEFAULT_COMPANY_ALIASES, 'equipmentCompanies': []})
         for data in [None, {}, {'excludedPositions': 'CHOFER'},
                      {'excludedPositions': [None]}, {'excludedPositions': ['']},
                      {'excludedPositions': ['x' * 121]}, {'excludedPositions': ['x'] * 101}]:
@@ -90,7 +90,7 @@ class PreferencesEndpointsTests(unittest.TestCase):
         with patch.object(app, 'require_perms', return_value=({'caps': {'hardwareAdmin': True}}, None)), \
                 patch.object(app, 'load_json_blob', return_value={'excludedPositions': [], 'licensePrices': LICENSE_PRICES, 'groupCompanies': DEFAULT_GROUP_COMPANIES}):
             self.assertEqual(json.loads(self.call(app.hardware_settings, self.request()).get_body()),
-                             {'excludedPositions': [], 'licensePrices': LICENSE_PRICES, 'groupCompanies': DEFAULT_GROUP_COMPANIES, 'invoiceCompanies': [], 'equipmentTypes': ['LAPTOP', 'CPU', 'MONITOR', 'CELULAR']})
+                             {'excludedPositions': [], 'licensePrices': LICENSE_PRICES, 'groupCompanies': DEFAULT_GROUP_COMPANIES, 'invoiceCompanies': [], 'equipmentTypes': ['LAPTOP', 'CPU', 'MONITOR', 'CELULAR'], 'consortia': DEFAULT_CONSORTIA, 'companyAliases': DEFAULT_COMPANY_ALIASES, 'equipmentCompanies': []})
 
     def test_write_uses_optimistic_update_and_safe_user_key(self):
         import function_app as app

@@ -6,40 +6,42 @@ export const DEFAULT_GROUP_COMPANIES = [
   { ruc: '0993122882001', shortName: 'Consorcio Puente Daule' },
   { ruc: '1792615593001', shortName: 'Urban Projects' },
 ];
-// Consorcios: no tienen RUC en RIP_TIC; el Hub les asigna el equipo por el proyecto (CFMQ = Metro de Quito).
-export const CONSORTIUM_COMPANIES = ['CFMQ', 'CONFLUENCIA', 'PPCCPP', 'OBRAS-EC']
-  .map(name => ({ ruc: `consorcio:${name}`, shortName: name }));
-export const withConsortia = groups => [...groups,
-  ...CONSORTIUM_COMPANIES.filter(c => !groups.some(g => g.shortName === c.shortName))];
-// Las fotos anteriores solo contienen la razón social. Estas equivalencias exactas
-// permiten leerlas hasta que la fuente entregue también el RUC por empresa.
-const LEGACY_COMPANIES = [
-  ['1791344154001', 'RIPCONCIV CIA. LTDA'],
-  ['0992480440001', 'GEOFORCE S.A.'],
-  ['0993122882001', 'CONSORCIO PUENTE DAULE - GUAYAQUIL II'],
-  ['1792615593001', 'URBAN PROJECTS S.A.'],
-  ['0920349388', 'MARTIN LOVATO BALSECA'],
-  ['', 'HISPANA DE SEGUROS S.A'],
+export const DEFAULT_CONSORTIA = [
+  {'shortName': 'CONFLUENCIA', 'keywords': ['CONFLUENCIA'], 'requiresConsorcio': false, 'ruc': 'consorcio:CONFLUENCIA'},
+  {'shortName': 'PPCCPP', 'keywords': ['PPCCPP'], 'requiresConsorcio': false, 'ruc': 'consorcio:PPCCPP'},
+  {'shortName': 'OBRAS-EC', 'keywords': ['OBRAS EC', 'OBRASEC'], 'requiresConsorcio': false, 'ruc': 'consorcio:OBRAS-EC'},
+  {'shortName': 'CFMQ', 'keywords': ['METRO DE QUITO'], 'requiresConsorcio': true, 'ruc': 'consorcio:CFMQ'},
+  {'shortName': 'PUENTE DAULE', 'keywords': ['PUENTE DAULE'], 'requiresConsorcio': false, 'ruc': '0993122882001'},
 ];
+export const DEFAULT_COMPANY_ALIASES = [
+  {'text': 'RIPCONCIV CIA. LTDA', 'ruc': '1791344154001'},
+  {'text': 'GEOFORCE S.A.', 'ruc': '0992480440001'},
+  {'text': 'CONSORCIO PUENTE DAULE - GUAYAQUIL II', 'ruc': '0993122882001'},
+  {'text': 'URBAN PROJECTS S.A.', 'ruc': '1792615593001'},
+];
+export const consortiumCompanies = (rules = DEFAULT_CONSORTIA) => [...new Map(rules.filter(row => row.ruc.startsWith('consorcio:'))
+  .map(row => [row.ruc, { ruc: row.ruc, shortName: row.shortName }])).values()];
+export const withConsortia = (groups, rules = DEFAULT_CONSORTIA) => [...groups,
+  ...consortiumCompanies(rules).filter(c => !groups.some(g => g.ruc === c.ruc))];
 const canonical = text => {
-  const key = normalizeSearch(text).replace(/[^a-z0-9]/g, '');
-  return key.includes('metrodequito') ? 'cfmq' : key;
+  return normalizeSearch(text).replace(/[^a-z0-9]/g, '');
 };
 export const NO_COMPANY = 'Sin empresa';
 export const OTHER_COMPANY = 'Otro registro (revisar)';
 
-export function companyRecords(item) {
+export function companyRecords(item, aliases = DEFAULT_COMPANY_ALIASES) {
   const raw = item.companyRecords || item.companies || [];
   return (Array.isArray(raw) ? raw : [raw]).filter(Boolean).map(company => {
     const name = typeof company === 'string' ? company : company.name || company.label || '';
-    const legacy = LEGACY_COMPANIES.find(([, label]) => canonical(label) === canonical(name));
-    return { name, ruc: String(typeof company === 'object' ? company.ruc || '' : item.companyRuc || legacy?.[0] || '') };
+    const legacy = aliases.find(row => canonical(row.text) === canonical(name));
+    return { name, ruc: String(typeof company === 'object' ? company.ruc || '' : item.companyRuc || legacy?.ruc || '') };
   }).filter(row => row.name && canonical(row.name) !== canonical(NO_COMPANY));
 }
-export function companyMatch(record, groups) {
+export function companyMatch(record, groups, consortia = DEFAULT_CONSORTIA) {
   // Sin RUC: nombre igual o que empieza por el nombre corto («RIPCONCIV CIA LTDA» → RIPCONCIV, típico del Excel de nómina).
   return groups.find(group => record.ruc ? group.ruc === record.ruc :
-    canonical(record.name).startsWith(canonical(group.shortName)));
+    canonical(record.name).startsWith(canonical(group.shortName)) || consortia.some(row => row.ruc === group.ruc &&
+      row.keywords.some(word => canonical(word) && canonical(record.name).includes(canonical(word)))));
 }
 // keep: qué equipos cuentan en el número junto a cada empresa (p. ej. comprados en el período elegido).
 export function companyOptions(items, groups, keep = () => true) {
@@ -88,7 +90,7 @@ export function invoiceSummary(items, invoiceCompanies = [], groups = []) {
     row.value += Number(item.value) || 0;
     row.types.add(item.type);
     if (item.purchaseDate && (!row.date || item.purchaseDate < row.date)) row.date = String(item.purchaseDate).slice(0, 10);
-    if (item.companySource === 'RIP_TIC') row.registered++;
+    if (item.companySource === 'RIP_TIC' || (item.companySource === 'Corrección (configuración)' && !item.companyInvoiceEligible)) row.registered++;
     else for (const record of companyRecords(item)) row.derived.add(companyMatch(record, groups)?.shortName || record.name);
   }
   return [...invoices.values()].filter(row => row.registered < row.count).map(row => ({
@@ -98,7 +100,7 @@ export function invoiceSummary(items, invoiceCompanies = [], groups = []) {
 }
 
 export function prepareCompanies(snapshot, groups, selected = '', invoiceCompanies = []) {
-  const items = applyInvoiceCompanies(snapshot.items || [], invoiceCompanies, groups).filter(item => {
+  const items = invoiceAdjustedItems(snapshot.items || [], invoiceCompanies, groups).filter(item => {
     const records = companyRecords(item);
     return !selected || (selected === NO_COMPANY ? !records.length : records.some(record =>
       selected === `review:${record.ruc || record.name}` || companyMatch(record, groups)?.ruc === selected));
@@ -122,4 +124,23 @@ export function companyQuality(items, groups) {
   const invalid = items.flatMap(item => companyRecords(item).filter(record => !companyMatch(record, groups))
     .map(record => ({ ...item, registeredCompany: record.name, ruc: record.ruc || 'No disponible en la foto' })));
   return { completed, total: items.length, percent: items.length ? completed / items.length * 100 : 0, invalid };
+}
+
+// Las correcciones explícitas conservan prioridad al presentar facturas configuradas.
+export function invoiceAdjustedItems(items, invoices = [], groups = []) {
+  const adjusted = applyInvoiceCompanies(items, invoices, groups);
+  return adjusted.map((item, index) => items[index].companySource === 'Corrección (configuración)' && !items[index].companyInvoiceEligible ? items[index] : item);
+}
+export const companyKey = value => normalizeSearch(String(value || '')).toUpperCase().replace(/[^A-Z0-9]+/g, ' ').trim();
+export const equipmentKeys = item => ['code', 'serial']
+  .map(key => companyKey(item[key])).filter(Boolean);
+export function consortiumCounts(items, rules = DEFAULT_CONSORTIA) {
+  const counts = rules.map(() => 0);
+  for (const item of items) {
+    const project = companyKey(item.companyInputs?.project || item.ripProject || `${item.lastProjectCode || ''} ${item.lastProjectName || ''}`);
+    const index = rules.findIndex(row => (!row.requiresConsorcio || project.split(' ').includes('CONSORCIO')) &&
+      row.keywords.some(word => companyKey(word) && project.includes(companyKey(word))));
+    if (index >= 0) counts[index]++;
+  }
+  return counts;
 }

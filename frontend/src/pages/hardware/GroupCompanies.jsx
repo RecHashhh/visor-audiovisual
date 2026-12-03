@@ -1,18 +1,19 @@
 import { useState } from 'react';
 import SearchSelect from '../../components/SearchSelect';
 import { ConfigPanel, keyedRows, useDraft, withoutKeys } from './configKit';
-import { CONSORTIUM_COMPANIES, companyMatch, companyRecords } from './companies.mjs';
+import { consortiumCompanies, companyMatch, companyRecords } from './companies.mjs';
 
 const validRuc = ruc => /^\d{13}$/.test(ruc);
 
-export default function GroupCompanies({ companies, items, onSave, saving, onDirtyChange }) {
+export default function GroupCompanies({ companies, consortia, items, onSave, saving, onDirtyChange }) {
+  const consortiumGroups = consortiumCompanies(consortia);
   const [rows, setRows, dirty, discard] = useDraft(companies, onDirtyChange, keyedRows);
   const [ruc, setRuc] = useState('');
   const [shortName, setShortName] = useState('');
-  const records = items.flatMap(companyRecords);
+  const records = items.flatMap(item => companyRecords(item));
   const known = [...new Map(records.filter(row => row.ruc.length === 13).map(row => [row.ruc, row])).values()]
     .filter(row => !rows.some(group => group.ruc === row.ruc));
-  const groups = [...rows, ...CONSORTIUM_COMPANIES];
+  const groups = [...rows, ...consortiumGroups];
   const counts = new Map();
   for (const item of items) for (const group of new Set(companyRecords(item).map(record => companyMatch(record, groups)?.ruc).filter(Boolean)))
     counts.set(group, (counts.get(group) || 0) + 1);
@@ -29,7 +30,7 @@ export default function GroupCompanies({ companies, items, onSave, saving, onDir
 
   return <ConfigPanel id="empresas" title="Empresas del grupo"
     description="El RUC identifica a la empresa y el nombre corto se usa en filtros, gráficos y accesos. Los consorcios no tienen RUC en RIP_TIC: se reconocen por el proyecto."
-    stats={[['Empresas', rows.length], ['Consorcios', CONSORTIUM_COMPANIES.length], ['Equipos sin empresa', unmatched.toLocaleString('es'), unmatched ? 'warn' : 'ok']]}
+    stats={[['Empresas', rows.length], ['Consorcios', consortiumGroups.length], ['Equipos sin empresa', unmatched.toLocaleString('es'), unmatched ? 'warn' : 'ok']]}
     dirty={dirty} saving={saving} canSave={!invalid} onSave={async () => {
       const result = await onSave(withoutKeys(rows).map(row => ({ ...row, shortName: row.shortName.trim() })));
       if (result) setRows(keyedRows(result.groupCompanies));
@@ -56,7 +57,7 @@ export default function GroupCompanies({ companies, items, onSave, saving, onDir
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round"><path d="M5 7h14M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3" /></svg>
             </button></td>
           </tr>)}
-          {CONSORTIUM_COMPANIES.map(group => <tr key={group.ruc} className="is-fixed">
+          {consortiumGroups.map(group => <tr key={group.ruc} className="is-fixed">
             <td>{group.shortName} <span className="hwc-tag">Consorcio</span></td>
             <td className="hwc-muted">Por proyecto</td>
             <td className="num">{(counts.get(group.ruc) || 0).toLocaleString('es')}</td>

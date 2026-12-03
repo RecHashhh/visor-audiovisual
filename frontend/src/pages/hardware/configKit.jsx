@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 
 const ICONS = {
+  consorcios: <><path d="M3 21V9l5-3 5 3v12M13 21V4h8v17M6 12h4M16 8h2M16 12h2M16 16h2" /></>,
+  correcciones: <><path d="m4 16 12-12 4 4L8 20H4zM13 7l4 4M14 20h7" /></>,
   accesos: <><circle cx="9" cy="8" r="3.5" /><path d="M3 20c0-3.3 2.7-6 6-6s6 2.7 6 6" /><path d="M16 4.5a3.5 3.5 0 0 1 0 7M21 20c0-2.6-1.6-4.8-4-5.6" /></>,
   facturas: <><path d="M6 3h12v18l-3-2-3 2-3-2-3 2z" /><path d="M9 8h6M9 12h6M9 16h3" /></>,
   empresas: <><path d="M4 21V7l8-4 8 4v14" /><path d="M9 21v-5h6v5M8 10h.01M12 10h.01M16 10h.01" /></>,

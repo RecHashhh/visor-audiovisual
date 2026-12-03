@@ -6,13 +6,7 @@ import unicodedata
 # Pestañas que un acceso por empresa puede ver. «Cierre mensual» no: es de todo RIPCON y lo arma TI para Auditoría.
 TABS = ['resumen', 'estado', 'compras', 'bajas', 'seguros', 'personas', 'licencias', 'proyectos', 'calidad', 'explorar']
 DEFAULT_TABS = ['resumen', 'estado', 'compras', 'bajas', 'proyectos']
-# Igual que frontend/src/pages/hardware/companies.mjs: consorcios sin RUC en RIP_TIC y razones sociales antiguas.
-CONSORTIA = ['CFMQ', 'CONFLUENCIA', 'PPCCPP', 'OBRAS-EC']
-LEGACY_COMPANIES = {
-    'ripconcivcialtda': '1791344154001', 'geoforcesa': '0992480440001',
-    'consorciopuentedauleguayaquilii': '0993122882001',
-    'urbanprojectssa': '1792615593001',
-}
+from hardware_companies import apply_company_settings, company_groups, records, CORRECTION_SOURCE
 EMAIL = re.compile(r'^[^\s@]+@[^\s@]+\.[^\s@]+$')
 DOMAIN = re.compile(r'^@[a-z0-9-]+(\.[a-z0-9-]+)+$')
 KEEP = ('generatedAt', 'sources', 'payrollUploaded', 'hasAreas', 'areaSource', 'purchasesBySupplier')
@@ -86,9 +80,7 @@ def scope_for(email, access):
 
 
 def _groups(settings):
-    groups = [(g['ruc'], g['shortName']) for g in (settings or {}).get('groupCompanies') or []]
-    names = {canonical(name) for _, name in groups}
-    return groups + [(f'consorcio:{c}', c) for c in CONSORTIA if canonical(c) not in names]
+    return [(g['ruc'], g['shortName']) for g in company_groups(settings or {})]
 
 
 def _names(value):
@@ -99,7 +91,8 @@ def _names(value):
 
 def item_companies(item, groups, invoices):
     """Empresas del equipo, con la misma prioridad que el tablero: RIP_TIC, factura configurada, deducida."""
-    if item.get('companySource') != 'RIP_TIC':
+    explicit = item.get('companySource') == CORRECTION_SOURCE and not item.get('companyInvoiceEligible')
+    if item.get('companySource') != 'RIP_TIC' and not explicit:
         assigned = invoices.get(str(item.get('invoice') or '').strip().casefold())
         if assigned:
             return {assigned}
@@ -108,10 +101,13 @@ def item_companies(item, groups, invoices):
     for ruc in _names(item.get('companyRucs')):
         if ruc in rucs:
             result.add(ruc)
-    for name in _names(item.get('companies')):
-        key = canonical(name)
-        legacy = LEGACY_COMPANIES.get(key)
-        match = next((g for g, short in groups if (legacy and g == legacy) or (canonical(short) and key.startswith(canonical(short)))), None)
+    for record in records(item.get('companies')):
+        if record.get('ruc'):
+            if record['ruc'] in rucs:
+                result.add(record['ruc'])
+            continue
+        key = canonical(record.get('name'))
+        match = next((g for g, short in groups if canonical(short) and key.startswith(canonical(short))), None)
         if match:
             result.add(match)
     return result
@@ -127,7 +123,7 @@ def item_projects(item):
 
 def scope_snapshot(snapshot, scope, settings):
     """Foto recortada a las empresas o proyectos del acceso. Fuera: licencias, cuentas y centros de costo de todo RIPCON."""
-    snapshot = snapshot or {}
+    snapshot = apply_company_settings(snapshot, settings)
     groups = _groups(settings)
     invoices = {str(r.get('invoice') or '').strip().casefold(): r.get('ruc')
                 for r in (settings or {}).get('invoiceCompanies') or [] if r.get('invoice')}

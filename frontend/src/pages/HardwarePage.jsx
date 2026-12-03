@@ -3,7 +3,7 @@ import PayrollImport from './hardware/PayrollImport';
 import { areaStatus } from './hardware/areaStatus';
 import HardwareConfig from './hardware/HardwareConfig';
 import { addCompanyQuality } from './hardware/companyModel';
-import { DEFAULT_GROUP_COMPANIES, applyInvoiceCompanies, companyOptions, prepareCompanies, companyQuality, withConsortia } from './hardware/companies.mjs';
+import { DEFAULT_GROUP_COMPANIES, invoiceAdjustedItems, companyOptions, prepareCompanies, companyQuality, withConsortia } from './hardware/companies.mjs';
 import { useAuthz, hasCap } from '../utils/authz';
 import { extendModel } from './hardware/v3Model';
 import { DEFAULT_PRICES } from './hardware/licensePrices';
@@ -54,6 +54,7 @@ export default function HardwarePage() {
   const [company, setCompany] = useState('');
   const [groupCompanies, setGroupCompanies] = useState(DEFAULT_GROUP_COMPANIES);
   const [invoiceCompanies, setInvoiceCompanies] = useState([]);
+  const [companyRules, setCompanyRules] = useState(() => hardwareSettings(null));
   const [equipmentTypes, setEquipmentTypes] = useState(HARDWARE_TYPES);
   const [type, setType] = useState('');
   const [period, setPeriod] = useState(() => defaultPeriod());
@@ -96,6 +97,7 @@ export default function HardwarePage() {
       }
       if (settings.status === 'fulfilled') {
         const next = hardwareSettings(settings.value);
+        setCompanyRules(next);
         setPositions(next.excludedPositions);
         setGroupCompanies(next.groupCompanies);
         setInvoiceCompanies(next.invoiceCompanies);
@@ -158,13 +160,15 @@ export default function HardwarePage() {
     setError('');
     try {
       const result = hardwareSettings(await api.saveHardwareSettings({
-        excludedPositions: positions, licensePrices: prices, groupCompanies, invoiceCompanies, equipmentTypes, ...patch,
+        ...companyRules, excludedPositions: positions, licensePrices: prices, groupCompanies, invoiceCompanies, equipmentTypes, ...patch,
       }));
+      setCompanyRules(result);
       setPositions(result.excludedPositions);
       setPrices(result.licensePrices);
       setGroupCompanies(result.groupCompanies);
       setInvoiceCompanies(result.invoiceCompanies);
       setEquipmentTypes(result.equipmentTypes);
+      if (patch.consortia || patch.companyAliases || patch.equipmentCompanies) setSnapshot(await api.getHardware());
       setFilter(null);
       if (patch.groupCompanies) setCompany('');
       if (patch.equipmentTypes) setType('');
@@ -203,10 +207,10 @@ export default function HardwarePage() {
   };
 
   const today = new Date();
-  const groups = withConsortia(groupCompanies);
+  const groups = withConsortia(groupCompanies, companyRules.consortia);
   const companySnapshot = prepareCompanies(snapshot || {}, groups, company, invoiceCompanies);
   // Equipos del tablero (tipos depurados) con la empresa por factura aplicada: base del filtro y del diálogo.
-  const boardItems = applyInvoiceCompanies(snapshot?.items || [], invoiceCompanies, groups)
+  const boardItems = invoiceAdjustedItems(snapshot?.items || [], invoiceCompanies, groups)
     .map(item => ({ ...item, type: canonicalType(item.type) })).filter(item => equipmentTypes.includes(item.type));
   // Una sola empresa y ningún proyecto: entra directo a esa empresa, sin selector.
   const fixedCompany = scope && scope.companies?.length === 1 && !scope.projects?.length ?
@@ -214,7 +218,7 @@ export default function HardwarePage() {
   const rawData = groupDisposalReasons(buildData(companySnapshot, { type, types: equipmentTypes, scopedCompany: Boolean(company) || Boolean(scope) }, positions), period);
   const licenseScope = scopeLicenses(companySnapshot, rawData, prices, licenseCountry);
   const data = { ...rawData, allLicenses: rawData.licenses, licenses: licenseScope.paidStock };
-  const companyStats = companyQuality(snapshot?.items || [], withConsortia(groupCompanies));
+  const companyStats = companyQuality(snapshot?.items || [], withConsortia(groupCompanies, companyRules.consortia));
   const model = extendModel(buildSectionModel(snapshot || {}, data, period, filter, today),
     companySnapshot, data, period, filter, prices, threshold, licenseCountry);
   addCompanyQuality(model, companyStats);
@@ -316,7 +320,7 @@ export default function HardwarePage() {
     {configMode && <HardwareConfig ready={preferencesReady && Boolean(snapshot)} groups={groups} items={snapshot?.items || []}
       loadError={!busy ? error : ''} onDirtyChange={setConfigDirty}
       people={snapshot?.coverage?.people || []} skus={data.licenseStock || []} saving={saving} onSave={saveSettings}
-      settings={{ excludedPositions: positions, licensePrices: prices, groupCompanies, invoiceCompanies, equipmentTypes }} />}
+      settings={{ ...companyRules, excludedPositions: positions, licensePrices: prices, groupCompanies, invoiceCompanies, equipmentTypes }} />}
     {snapshot && !configMode && <>
       <div className="hw-toolbar hw-filters">
         {fixedCompany ? <span className="hw-fixed-company">Empresa <b>{fixedCompany.shortName}</b></span> : <label>

@@ -6,7 +6,7 @@ import { companyOptions, companyQuality, prepareCompanies, DEFAULT_GROUP_COMPANI
 const items = [
   { id: 1, companies: ['RIPCONCIV CIA. LTDA'] },
   { id: 2, companies: ['Sin empresa'] }, { id: 3, companies: [] },
-  { id: 4, companies: ['MARTIN LOVATO BALSECA'] },
+  { id: 4, companies: [{ name: 'PERSONA DE PRUEBA', ruc: '0000000000' }] },
   { id: 5, companies: ['HISPANA DE SEGUROS S.A'] },
   { id: 6, companies: [{ name: 'Razón social nueva', ruc: '0992480440001' }] },
 ];
@@ -25,13 +25,13 @@ test('filtro clasifica grupo, sin empresa y registros para revisar, con conteos'
   assert.equal(options.find(row => row.value === 'Sin empresa').count, 2);
   assert.equal(options.filter(row => row.group === 'Revisar').length, 2);
   assert.equal(prepareCompanies({ items }, groups, 'Sin empresa').items.length, 2);
-  assert.equal(prepareCompanies({ items }, groups, 'review:0920349388').items[0].id, 4);
+  assert.equal(prepareCompanies({ items }, groups, 'review:0000000000').items[0].id, 4);
 });
 test('nombres cortos configurables, RUC prioritario y registros originales para revisar', () => {
   const snapshot = prepareCompanies({ items }, groups);
   assert.deepEqual(snapshot.items[0].companies, ['RIPCONCIV']);
   assert.deepEqual(snapshot.items[3].companies, ['Otro registro (revisar)']);
-  assert.equal(snapshot.items[3].registeredCompanies[0].ruc, '0920349388');
+  assert.equal(snapshot.items[3].registeredCompanies[0].ruc, '0000000000');
   const edited = groups.map(row => ({ ...row, shortName: `Nuevo ${row.shortName}` }));
   assert.equal(prepareCompanies({ items }, edited).items[0].companies[0], 'Nuevo RIPCONCIV');
   assert.equal(prepareCompanies({ items }, []).items[0].companies[0], 'Otro registro (revisar)');
@@ -40,7 +40,7 @@ test('calidad incluye todos los equipos y separa completitud de validez', () => 
   const quality = companyQuality(items, groups);
   assert.equal(quality.total, 6); assert.equal(quality.completed, 4);
   assert.equal(quality.invalid.length, 2);
-  assert.equal(quality.invalid[0].registeredCompany, 'MARTIN LOVATO BALSECA');
+  assert.equal(quality.invalid[0].registeredCompany, 'PERSONA DE PRUEBA');
   assert.equal(companyQuality([], groups).percent, 0);
 });
 
@@ -58,7 +58,7 @@ test('tarjetas de calidad y tabla conservan el detalle de empresa original', () 
   addCompanyQuality(model, companyQuality(items, groups));
   assert.equal(model.cards.calidad[0].name, 'Empresa mal registrada');
   assert.equal(model.cards.calidad[0].detailRows.length, 2);
-  assert.equal(model.tables.calidad[0].rows[0].ruc, '0920349388');
+  assert.equal(model.tables.calidad[0].rows[0].ruc, '0000000000');
   assert.equal(model.cards.calidad.length, 1);
   assert.equal(model.companyQuality.total, companyQuality(items, groups).total);
   const detail = { cards: { calidad: [] }, tables: { calidad: [{ id: 'detail' }] } };

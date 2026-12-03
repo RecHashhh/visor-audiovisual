@@ -2,6 +2,7 @@
 
 from hardware_v3 import LICENSE_PRICES
 import math
+from hardware_companies import DEFAULT_CONSORTIA, DEFAULT_COMPANY_ALIASES, canonical, alias_key
 
 DEFAULT_EXCLUDED_POSITIONS = [
     'CHOFER', 'LIMPIEZA', 'SERVICIOS GENERALES', 'CONSERJE', 'GUARDIA', 'MENSAJERO',
@@ -95,11 +96,73 @@ def validate_settings(data):
         for k, v in prices.items()
     ):
         raise ValueError('Precios de licencia inválidos: usa importes USD no negativos')
+    group_companies = validate_group_companies(data.get('groupCompanies', DEFAULT_GROUP_COMPANIES))
+    company_rules = validate_company_rules(data, group_companies)
     return {'excludedPositions': list(dict.fromkeys(v.strip() for v in values)),
             'licensePrices': {**LICENSE_PRICES, **prices},
-            'groupCompanies': validate_group_companies(data.get('groupCompanies', DEFAULT_GROUP_COMPANIES)),
+            'groupCompanies': group_companies,
+            **company_rules,
             'invoiceCompanies': validate_invoice_companies(data.get('invoiceCompanies', [])),
             'equipmentTypes': validate_equipment_types(data.get('equipmentTypes', DEFAULT_EQUIPMENT_TYPES))}
+
+
+def validate_company_rules(data, groups):
+    def rows(key, default, maximum):
+        value = data.get(key, default)
+        if not isinstance(value, list) or len(value) > maximum or any(not isinstance(r, dict) for r in value):
+            raise ValueError(f'{key}: lista inválida (máximo {maximum})')
+        return value
+
+    def string(value, label, maximum=120):
+        if not isinstance(value, str) or not 1 <= len(value.strip()) <= maximum:
+            raise ValueError(f'{label}: escribe entre 1 y {maximum} caracteres')
+        return value.strip()
+
+    consortia, names = [], set()
+    for row in rows('consortia', DEFAULT_CONSORTIA, 100):
+        name = string(row.get('shortName'), 'Nombre del consorcio', 60)
+        if not canonical(name) or canonical(name) in names:
+            raise ValueError('Consorcio repetido')
+        names.add(canonical(name))
+        words = row.get('keywords')
+        if not isinstance(words, list) or not 1 <= len(words) <= 30:
+            raise ValueError('Cada consorcio necesita entre 1 y 30 palabras de reconocimiento')
+        words = list(dict.fromkeys(string(w, 'Palabras del consorcio') for w in words))
+        if any(not canonical(word) for word in words):
+            raise ValueError('Las palabras del consorcio deben contener letras o números')
+        if type(row.get('requiresConsorcio')) is not bool:
+            raise ValueError('Exige Consorcio debe ser una casilla')
+        ruc = row.get('ruc')
+        if not isinstance(ruc, str):
+            raise ValueError('Destino inválido en el consorcio')
+        if ruc != f'consorcio:{name}' and ruc not in {g['ruc'] for g in groups}:
+            # Los valores de respaldo se conservan aunque se haya quitado una empresa del grupo.
+            if row not in DEFAULT_CONSORTIA:
+                raise ValueError('Destino del consorcio: elige una empresa del grupo o el propio consorcio')
+        consortia.append({'shortName': name, 'keywords': words, 'requiresConsorcio': row['requiresConsorcio'], 'ruc': ruc})
+    targets = {g['ruc'] for g in groups} | {r['ruc'] for r in consortia}
+    aliases, seen = [], set()
+    for row in rows('companyAliases', DEFAULT_COMPANY_ALIASES, 2000):
+        name = string(row.get('text'), 'Texto de empresa')
+        key, ruc = alias_key(name), row.get('ruc')
+        if not key or key in seen or not isinstance(ruc, str) or (ruc and ruc not in targets and row not in DEFAULT_COMPANY_ALIASES):
+            raise ValueError('Equivalencia repetida o destino inválido')
+        seen.add(key)
+        aliases.append({'text': name, 'ruc': ruc})
+    equipment, seen = [], set()
+    for row in rows('equipmentCompanies', [], 2000):
+        codes = row.get('codes')
+        if not isinstance(codes, list) or not 1 <= len(codes) <= 5000:
+            raise ValueError('Corrección por equipo: usa entre 1 y 5000 códigos o series')
+        codes = [string(c, 'Código o serie', 100) for c in codes]
+        keys = [canonical(c) for c in codes]
+        if any(not k or k in seen for k in keys) or len(set(keys)) != len(keys):
+            raise ValueError('Código o serie repetido')
+        seen.update(keys)
+        if not isinstance(row.get('ruc'), str) or row['ruc'] not in targets:
+            raise ValueError('Empresa inválida en la corrección por equipo')
+        equipment.append({'codes': codes, 'ruc': row['ruc'], 'reason': string(row.get('reason'), 'Motivo', 160)})
+    return {'consortia': consortia, 'companyAliases': aliases, 'equipmentCompanies': equipment}
 
 
 def validate_views(data):

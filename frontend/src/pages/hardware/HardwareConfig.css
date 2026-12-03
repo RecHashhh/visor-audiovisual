@@ -2,6 +2,19 @@
    Navegación de secciones a la izquierda y un panel con la misma anatomía en todas:
    cabecera con indicadores, herramientas, contenido y barra de guardado fija. */
 
+.hwc-cons-help, .hwc-fix-help { margin: 0 0 12px; color: var(--text-dim); font-size: 12px; }
+.hwc-cons-help summary, .hwc-fix-help summary { cursor: pointer; width: 24px; text-align: center; border: 1px solid var(--border); border-radius: 50%; }
+.hwc-cons-help p, .hwc-fix-help p { max-width: 680px; line-height: 1.5; }
+.hwc-cons-table { min-width: 820px; }
+.hwc-cons-table td:nth-child(2) { min-width: 220px; }
+.hwc-cons-table td:nth-child(4), .hwc-fix-table td:nth-child(2) { min-width: 200px; }
+.hwc-fix-suggestions { display: flex; flex-wrap: wrap; gap: 4px; max-height: 180px; overflow: auto; }
+.hwc-fix-add { flex-wrap: wrap; }
+.hwc-fix-add textarea { min-height: 64px; resize: vertical; padding: 8px; background: var(--bg2); color: var(--text); border: 1px solid var(--border); border-radius: var(--radius); font: inherit; }
+.hwc-fix-codes { max-width: 320px; overflow-wrap: anywhere; white-space: normal; }
+.hwc-fix-account { display: flex; align-items: start; flex-direction: column; gap: 4px; color: var(--text-dim); font-size: 12px; }
+.hwc-fix-account .btn { white-space: normal; text-align: left; }
+
 .hwc {
   display: grid;
   grid-template-columns: 248px minmax(0, 1fr);

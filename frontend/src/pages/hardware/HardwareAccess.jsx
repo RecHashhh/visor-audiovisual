@@ -1,8 +1,8 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import SearchSelect from '../../components/SearchSelect';
 import { api } from '../../utils/api';
 import { ConfigPanel, ConfigSkeleton, keyedAccess, useDraft, withoutKeys } from './configKit';
-import { applyInvoiceCompanies, companyMatch, companyRecords } from './companies.mjs';
+import { invoiceAdjustedItems, companyMatch, companyRecords } from './companies.mjs';
 
 // Mismas pestañas que acepta el backend (hardware_access.TABS). «Cierre mensual» queda solo para TI.
 export const SCOPE_TABS = [
@@ -13,6 +13,36 @@ export const SCOPE_TABS = [
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const DOMAIN = /^@[a-z0-9-]+(\.[a-z0-9-]+)+$/;
 const EMPTY = { rules: [], tabs: ['resumen', 'estado', 'compras', 'bajas', 'proyectos'] };
+
+function AccountStatus({ email }) {
+  const [status, setStatus] = useState(null);
+  const [failure, setFailure] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [attempt, setAttempt] = useState(0);
+  useEffect(() => {
+    let live = true;
+    setStatus(null); setFailure('');
+    if (!EMAIL.test(email)) return undefined;
+    const timer = setTimeout(() => {
+      api.getHardwareAccessStatus(email).then(data => { if (live) setStatus(data); })
+        .catch(error => { if (live) setFailure(error.message); });
+    }, 400);
+    return () => { live = false; clearTimeout(timer); };
+  }, [email, attempt]);
+  if (!EMAIL.test(email)) return null;
+  return <div className="hwc-fix-account" role="status">
+    <small>{failure || status?.label || 'Consultando Entra…'}</small>
+    {failure && <button type="button" className="btn btn-ghost" onClick={() => setAttempt(attempt + 1)}>Reintentar</button>}
+    {status?.status === 'missing' && <button type="button" className="btn btn-ghost" disabled={busy || Boolean(status.error)}
+      onClick={async () => {
+        setBusy(true); setFailure('');
+        try { setStatus(await api.inviteHardwareAccess(email)); }
+        catch (error) { setFailure(error.message); }
+        finally { setBusy(false); }
+      }}>{busy ? 'Invitando…' : status.error || 'Invitar'}</button>}
+    {status?.adminUrl && <a href={status.adminUrl} target="_blank" rel="noreferrer">Abrir Entra</a>}
+  </div>;
+}
 
 const itemProjects = item => {
   const rip = String(item.ripProject || '').trim();
@@ -63,7 +93,7 @@ export default function HardwareAccess({ access, error, groups, items, invoiceCo
     <p role="alert">{error}. Recarga para reintentar.</p>
   </ConfigPanel> : <ConfigSkeleton rows={3} />;
 
-  const resolved = applyInvoiceCompanies(items, invoiceCompanies, groups);
+  const resolved = invoiceAdjustedItems(items, invoiceCompanies, groups);
   const companies = groups.map(group => ({ value: group.ruc, label: group.shortName }));
   const projects = projectOptions(items);
   const { rules, tabs } = draft;
@@ -122,6 +152,7 @@ export default function HardwareAccess({ access, error, groups, items, invoiceCo
               aria-label={`Nombre de referencia de la regla ${index + 1}`} disabled={saving}
               onChange={event => setRule(index, { label: event.target.value })} />
             {problem.match && <small id={`${rule._key}-match-error`} className="hwc-field-error">{problem.match}</small>}
+            {!rule.match.startsWith('@') && <AccountStatus key={rule.match} email={rule.match} />}
           </div>
           <div className="hwc-field">
             <span className="hwc-field-label" aria-hidden="true">Empresas</span>

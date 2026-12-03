@@ -8,6 +8,8 @@ import GroupCompanies from './GroupCompanies';
 import HardwareAccess from './HardwareAccess';
 import InvoiceCompanies from './InvoiceCompanies';
 import LicensePrices from './LicensePrices.jsx';
+import Consortia from './Consortia';
+import CompanyCorrections from './CompanyCorrections';
 import { invoiceSummary } from './companies.mjs';
 import { canonicalType } from './metrics';
 
@@ -16,6 +18,8 @@ const GROUPS = [
     ['accesos', 'Accesos por empresa', 'Quién ve qué empresa o proyecto'],
     ['facturas', 'Empresa por factura', 'Quién compró cada factura'],
     ['empresas', 'Empresas del grupo', 'RUC y nombre corto'],
+    ['consorcios', 'Consorcios', 'Reconocimiento por proyecto'],
+    ['correcciones', 'Correcciones de empresa', 'Por texto o por equipo'],
   ]],
   ['Tablero', [
     ['tipos', 'Tipos de equipo', 'Qué cuenta en compras y bajas'],
@@ -52,6 +56,8 @@ export default function HardwareConfig({ ready, loadError, settings, groups, ite
     accesos: access ? access.rules.length : null,
     facturas: pendingInvoices,
     empresas: settings.groupCompanies.length,
+    consorcios: settings.consortia.length,
+    correcciones: settings.companyAliases.length + settings.equipmentCompanies.length,
     tipos: settings.equipmentTypes.length,
     cargos: settings.excludedPositions.length,
     precios: unpriced || null,
@@ -85,8 +91,11 @@ export default function HardwareConfig({ ready, loadError, settings, groups, ite
           invoiceCompanies={settings.invoiceCompanies} onSaved={setAccess} />}
         {section === 'facturas' && <InvoiceCompanies {...common} items={board} groups={groups}
           invoiceCompanies={settings.invoiceCompanies} onSave={invoiceCompanies => onSave({ invoiceCompanies })} />}
-        {section === 'empresas' && <GroupCompanies {...common} companies={settings.groupCompanies} items={items}
+        {section === 'empresas' && <GroupCompanies {...common} companies={settings.groupCompanies} consortia={settings.consortia} items={items}
           onSave={groupCompanies => onSave({ groupCompanies })} />}
+        {section === 'consorcios' && <Consortia {...common} consortia={settings.consortia} groups={settings.groupCompanies} items={items}
+          onSave={consortia => onSave({ consortia })} />}
+        {section === 'correcciones' && <CompanyCorrections {...common} settings={settings} groups={groups} items={items} onSave={onSave} />}
         {section === 'tipos' && <EquipmentTypes {...common} types={settings.equipmentTypes} items={items}
           onSave={equipmentTypes => onSave({ equipmentTypes })} />}
         {section === 'cargos' && <ExcludedPositions {...common} positions={settings.excludedPositions} people={people}

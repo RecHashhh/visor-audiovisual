@@ -150,21 +150,16 @@ def person_status(computers, email, account):
     return 'ok' if account.get('assignedLicenses') else 'sin_licencia'
 
 
-# Consorcios con personal propio (no está en la nómina de RIPCON). Se reconocen por el proyecto de la asignación.
-CONSORTIA = [('CONFLUENCIA', 'CONFLUENCIA'), ('PPCCPP', 'PPCCPP'), ('OBRAS EC', 'OBRAS-EC'), ('OBRASEC', 'OBRAS-EC'),
-             ('METRO DE QUITO', 'CFMQ'),  # CFMQ: Consorcio Ferroviario Metro de Quito
-             # Quinto Puente: tiene RUC y es empresa del grupo; se usa su razón social para que caiga en ella (y no en «Revisar»).
-             ('PUENTE DAULE', 'CONSORCIO PUENTE DAULE - GUAYAQUIL II')]
-
-
-def consortium(project_text):
-    words = ' '.join(re.split(r'[^A-Z0-9]+', normalized(project_text)))
-    for key, label in CONSORTIA:
-        # «Metro de Quito» también es un proyecto propio de RIPCON: solo cuenta si dice «Consorcio».
-        if key in words and (key != 'METRO DE QUITO' or 'CONSORCIO' in words):
-            return label
-    # Consorcio nuevo sin nombre corto: se muestra el proyecto tal cual.
-    return text(project_text) if 'CONSORCIO' in words else None
+def consortium(project_text, consortia=None, groups=None):
+    from hardware_companies import match_consortium, DEFAULT_COMPANY_ALIASES
+    rule = match_consortium(project_text, consortia)
+    if rule:
+        if rule['ruc'].startswith('consorcio:'):
+            return rule['shortName']
+        names = {g['ruc']: g['shortName'] for g in (groups or [])}
+        fallback = next((r['text'] for r in DEFAULT_COMPANY_ALIASES if r['ruc'] == rule['ruc']), rule['shortName'])
+        return names.get(rule['ruc'], fallback)
+    return text(project_text) if consortia is None and 'CONSORCIO' in normalized(project_text).split() else None
 
 
 def real_person(key):
@@ -172,7 +167,8 @@ def real_person(key):
     return bool(key) and len(set(key)) > 1
 
 
-def prepare_equipment(mesa, people, valid_areas=None):
+def prepare_equipment(mesa, people, valid_areas=None, settings=None):
+    settings = settings or {}
     valid_areas = AREAS if valid_areas is None else valid_areas
     assignments = {}
     for a in sorted(mesa.get('assignments', []), key=lambda a: text(a.get('date'))):
@@ -188,7 +184,8 @@ def prepare_equipment(mesa, people, valid_areas=None):
         # Proyecto de la asignación: código + nombre (la Mesa ya resolvió el nombre por TIC_Proyecto → S10 → vista de RIP_TIC).
         assigned = ' '.join(dict.fromkeys(t for t in (text(a.get('projectCode')), text(a.get('projectName'))) if t))
         canonical = person['project'] if person else project(assigned, False)
-        companies = item.get('companies') or []
+        rip_companies = item.get('companies') or []
+        companies = rip_companies
         if isinstance(companies, str):
             companies = [c.strip() for c in companies.split(';') if c.strip()]
         source = 'RIP_TIC' if companies else ''
@@ -197,7 +194,7 @@ def prepare_equipment(mesa, people, valid_areas=None):
         last = cedula(item.get('lastCedula'))
         holder = key if real_person(key) else (last if real_person(last) else '')
         holder_project = assigned if key else ' '.join(t for t in (text(item.get('lastProjectCode')), text(item.get('lastProjectName'))) if t)
-        group = consortium(holder_project)
+        group = consortium(holder_project, settings.get('consortia'), settings.get('groupCompanies'))
         if not companies and group:
             companies, source = [group], 'Consorcio (proyecto)'
         if not companies and holder in people:
@@ -206,6 +203,9 @@ def prepare_equipment(mesa, people, valid_areas=None):
                 companies, source = [employer], 'Custodio (nómina)'
         if not companies and holder in ripconciv:
             companies, source = ['RIPCONCIV CIA. LTDA'], 'Custodio (nómina)'
+        employer = text(people.get(holder, {}).get('company')) or ('RIPCONCIV CIA. LTDA' if holder in ripconciv else '')
+        company_inputs = {'rip': rip_companies, 'ripRucs': item.get('companyRucs') or [], 'ripRuc': item.get('companyRuc') or '',
+                          'project': holder_project, 'payroll': [employer] if employer else []}
         companies = companies or ['Sin empresa']
         area = person.get('area') if person else ''
         area = area if area in valid_areas else ('fuera de nómina' if key else 'sin asignar/bodega')
@@ -213,7 +213,7 @@ def prepare_equipment(mesa, people, valid_areas=None):
         # Inactiva en RIP_TIC pero con asignación vigente a una persona real: la tiene en la mano, cuenta como activa.
         # Calidad de datos la lista para que TI la reactive (o cierre la asignación si de verdad está dañada).
         to_activate = not item.get('active') and kind in ('LAPTOP', 'CPU') and real_person(key)
-        rows.append({**item, 'active': bool(item.get('active')) or to_activate, 'toActivate': to_activate, 'type': kind, 'companySource': source, 'value': float(item.get('value') or 0), 'year': purchase_year(item.get('purchaseDate')), 'companies': companies, 'cedula': key, 'project': canonical, 'area': area, 'usage': a.get('usage'), 'usageDate': a.get('usageDate'), 'inPayroll': key in people, 'assignmentDate': a.get('date'), 'ripProject': assigned, 'consortium': None if person else consortium(assigned), 'custodian': (person or {}).get('name') or custodians.get(key, {}).get('name') or ''})
+        rows.append({**item, 'companyInputs': company_inputs, 'active': bool(item.get('active')) or to_activate, 'toActivate': to_activate, 'type': kind, 'companySource': source, 'value': float(item.get('value') or 0), 'year': purchase_year(item.get('purchaseDate')), 'companies': companies, 'cedula': key, 'project': canonical, 'area': area, 'usage': a.get('usage'), 'usageDate': a.get('usageDate'), 'inPayroll': key in people, 'assignmentDate': a.get('date'), 'ripProject': assigned, 'consortium': None if person else consortium(assigned, settings.get('consortia'), settings.get('groupCompanies')), 'custodian': (person or {}).get('name') or custodians.get(key, {}).get('name') or ''})
     return rows
 
 
@@ -511,7 +511,7 @@ def deliveries_block(mesa):
     return rows
 
 
-def build_snapshot(mesa=None, payroll=None, users=None, skus=None, sources=None, today=None, target_areas=None):
+def build_snapshot(mesa=None, payroll=None, users=None, skus=None, sources=None, today=None, target_areas=None, settings=None):
     mesa, today = mesa or {}, today or date.today()
     # Una lista recibida (incluso vacía) es autoritativa. Entorno y constantes solo respaldan snapshots antiguos.
     definitions = mesa.get('areas')
@@ -541,7 +541,7 @@ def build_snapshot(mesa=None, payroll=None, users=None, skus=None, sources=None,
         if key and key not in assignment_people:
             fallback = project(p.get('costCenter'))
             assignment_people[key] = {**p, 'area': '', 'project': catalog.get(fallback['code'], fallback)}
-    items = prepare_equipment(mesa, assignment_people, valid_areas)
+    items = prepare_equipment(mesa, assignment_people, valid_areas, settings)
     # Solicitud de baja no rechazada: el equipo sigue activo en RIP_TIC, pero ya no cuenta como vigente.
     pending = {str(r.get('itemId')) for r in mesa.get('disposalRequests', []) if 'RECHAZ' not in normalized(r.get('state'))}
     for item in items:
