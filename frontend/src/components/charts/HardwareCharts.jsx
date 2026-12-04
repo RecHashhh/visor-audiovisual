@@ -10,7 +10,7 @@ export const usd = value => '$' + number(value);
 const MONTHS_SHORT = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
 export const PALETTE = [
   '#192d96', '#c26a0e', '#1c6b3a', '#b42318',
-  '#8b5cf6', '#64748b', '#ec4899', '#14b8a6',
+  '#8b5cf6', '#64748b', '#ec4899', '#0f8a7e',
 ];
 
 // Los segmentos entregan etiqueta, serie y registro para abrir el detalle exacto.
@@ -159,11 +159,11 @@ export default function HardwareChart({
         i === 0 || week.week.slice(5, 7) !== data[0].weeks[i - 1].week.slice(5, 7));
       root.append('g').selectAll('text').data(months).join('text')
         .attr('x', ({ i }) => labelWidth + i * (cellWidth + gap)).attr('y', height - 4)
-        .attr('fill', 'currentColor').style('font-size', '10px')
+        .attr('fill', 'currentColor').style('font-size', '11px')
         .text(({ week }) => MONTHS_SHORT[Number(week.week.slice(5, 7)) - 1]);
       return;
     }
-    const probe = root.append('text').style('font-size', '10px').attr('visibility', 'hidden');
+    const probe = root.append('text').style('font-size', '11px').attr('visibility', 'hidden');
     const measure = text => { probe.text(text); return probe.node().getComputedTextLength(); };
     const labels = data.map(row => fullLabel(row.label));
     const layout = chartTextLayout({ width, labels, horizontal, measure, usd: unit === 'usd',
@@ -171,7 +171,7 @@ export default function HardwareChart({
     // Las cifras se dibujan a 11 px; reservar su ancho con esa misma fuente.
     probe.style('font-size', '11px');
     const numberWidth = Math.max(0, ...data.map(row => measure(format(row.count))));
-    probe.style('font-size', '10px');
+    probe.style('font-size', '11px');
     const margin = { top: 12, ...layout,
       right: horizontal ? Math.min(width * .35, numberWidth + 12) : layout.right };
     const chartHeight = Math.max(target, margin.top + margin.bottom + (horizontal ? data.length * (fit ? 14 : 23) : fit ? 60 : 90));
@@ -196,7 +196,7 @@ export default function HardwareChart({
       .range(horizontal ? [0, w] : [h, 0]);
     const axis = (selection, generator) => selection.call(generator)
       .call(node => node.selectAll('text')
-        .attr('fill', 'currentColor').style('font-size', '10px'))
+        .attr('fill', 'currentColor').style('font-size', '11px'))
       .call(node => node.selectAll('line,path')
         .attr('stroke', axisColor).attr('opacity', .35));
     const ticks = data.map(row => row.label).filter((_, i) => (data.length - 1 - i) % layout.every === 0);

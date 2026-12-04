@@ -299,7 +299,7 @@ export default function HardwarePage() {
         <button type="button" className="btn" disabled={busy} onClick={() => update()}>{busy ? 'Actualizando…' : 'Actualizar ahora'}</button>
         <a className="btn" href="/hardware">Ver tablero</a>
       </div>
-      {error && <div role="alert" className="alert">{error}</div>}
+      {error && <div role="alert" className="alert alert-error">{error}</div>}
       {!snapshot ? <p role="status">Cargando…</p> : <Table title={`${rows.length} equipos`} rows={rows} filename="equipos-custodio" fill columns={[
         ['code', 'Código'], ['type', 'Tipo'], ['brand', 'Marca'], ['model', 'Modelo'], ['serial', 'Serie'], ['custodian', 'Custodio'], ['project', 'Proyecto'],
       ]} />}
@@ -347,13 +347,14 @@ export default function HardwarePage() {
     {payrollOpen && <PayrollImport groups={groups} onClose={() => setPayrollOpen(false)} onSaved={next => {
       setSnapshot(next); if (!snapshot) setPeriod(initialPeriod(next));
     }} />}
-    {error && <div role="alert" className="alert">{error}</div>}
+    {error && <div role="alert" className="alert alert-error">{error}</div>}
     {configMode && <HardwareConfig ready={preferencesReady && Boolean(snapshot)} groups={groups} items={snapshot?.items || []}
       loadError={!busy ? error : ''} onDirtyChange={setConfigDirty}
       people={snapshot?.coverage?.people || []} skus={data.licenseStock || []} saving={saving} onSave={saveSettings}
       settings={{ ...companyRules, excludedPositions: positions, licensePrices: prices, groupCompanies, invoiceCompanies, equipmentTypes }} />}
     {snapshot && !configMode && <>
-      <div className="hw-toolbar hw-filters">
+      {/* El cierre usa su propio mes: empresa, período y tipo no lo afectan. */}
+      <div className="hw-toolbar hw-filters" hidden={tab === 'cierre'}>
         {fixedCompany ? <span className="hw-fixed-company">Empresa <b>{fixedCompany.shortName}</b></span> : <label>
           Empresa
           <SearchSelect aria-label="Empresa" value={company} options={companyOptions(boardItems, groups, item =>

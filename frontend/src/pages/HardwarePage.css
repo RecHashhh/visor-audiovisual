@@ -387,7 +387,10 @@
 .hw-page .hw-filters { position: static; display: flex; align-items: center; gap: 8px; margin: 0 0 14px; padding: 0; border: 0; background: transparent; }
 .hw-page .hw-filters label { min-height: 34px; box-sizing: border-box; padding: 0 10px; border: 1px solid var(--hx-control); border-radius: var(--hx-control-radius); background: var(--hx-surface); color: var(--hx-muted); font-size: 13px; }
 .hw-page .hw-filters .ss-root { width: 140px; }
-.hw-page .hw-filters .hw-period .ss-root { width: 235px; }
+.hw-page .hw-filters .hw-period .ss-root { width: 190px; }
+.hw-page .hw-filters[hidden] { display: none; }
+.hw-page > .alert:not(.alert-error):not(.alert-ok) { margin: 0 0 14px; padding: 9px 14px; border: 1px solid #f0d2a8; border-radius: var(--hx-radius); background: #fdf2e3; color: #8a4a06; font-size: 12px; }
+.hw-page > .alert-error { margin: 0 0 14px; border-radius: var(--hx-radius); font-size: 12px; }
 .hw-page .hw-filters .ss-control { min-height: 32px; padding: 0; border: 0; border-radius: 0; background: transparent; color: var(--hx-ink); box-shadow: none; font-size: 13px; font-weight: 600; }
 .hw-page .hw-filters .help-dot { margin-left: auto; flex: none; }
 .hw-page .help-dot { display: inline-grid; place-items: center; width: 24px; height: 24px; padding: 0; color: var(--hx-muted); border: 1px solid var(--hx-control); border-radius: 50%; background: var(--hx-surface); font-size: 12px; }
