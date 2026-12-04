@@ -388,7 +388,7 @@
 .hw-page input[type="checkbox"] { width: 24px; height: 24px; margin: 0; accent-color: var(--hx-accent); }
 .hw-page .segmented { border: 1px solid var(--hx-control); border-radius: var(--hx-control-radius); background: var(--hx-surface); }
 .hw-page .segmented-btn { min-height: 32px; padding: 6px 12px; border-radius: 0; background: transparent; color: var(--hx-muted); font-size: 13px; }
-.hw-page .segmented-btn.active, .hw-page .hw-unit-toggle button.active { background: var(--hx-soft); color: var(--hx-accent); box-shadow: inset 0 0 0 1px var(--hx-soft-border); }
+.hw-page .segmented-btn.active, .hw-page .hw-unit-toggle button.active { background: var(--hx-ink); color: var(--hx-surface); box-shadow: none; }
 .hw-page .hw-tabs { display: flex; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; margin: 0; padding: 0; gap: 26px; border: 0; border-radius: 0; }
 .hw-page .hw-tabs::-webkit-scrollbar { display: none; }
 .hw-page .hw-tabs .segmented-btn { flex: none; padding: 0 0 10px; border: 0; border-bottom: 2px solid transparent; color: var(--hx-muted); font-size: 13px; font-weight: 600; white-space: nowrap; }
