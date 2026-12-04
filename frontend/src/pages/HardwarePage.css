@@ -63,7 +63,7 @@
 .hw-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px; }
 .hw-chart { min-width: 0; }
 .hw-chart svg { width: 100%; display: block; overflow: hidden; }
-.hw-chart rect[tabindex], .hw-chart circle { cursor: pointer; }
+.hw-chart :is(rect, path, g)[tabindex], .hw-chart circle { cursor: pointer; }
 .hw-chart [tabindex]:focus { outline: 2px solid var(--text); outline-offset: 2px; }
 .hw-tooltip { min-height: 17px; color: var(--text-dim); font-size: 11px; }
 .hw-legend { display: flex; flex-wrap: wrap; gap: 5px 12px; font-size: 10px; }

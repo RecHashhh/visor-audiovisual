@@ -10,10 +10,14 @@ export const STATES = {
   sin_licencia: 'Sin licencia',
   ok: 'Completo',
 };
+// Colores de estado por gravedad (validados para daltonismo en este orden) y un ícono, para no depender solo del color.
 export const STATE_COLORS = {
-  sin_computadora: '#e5484d', sin_correo: '#f59e0b',
-  sin_cuenta_m365: '#f5b544', cuenta_bloqueada: '#64748b',
-  sin_licencia: '#8b5cf6', ok: '#10a37f',
+  sin_computadora: '#c93c3c', sin_correo: '#ef9a5a',
+  sin_cuenta_m365: '#b5651f', cuenta_bloqueada: '#8a2a2a',
+  sin_licencia: '#d9a21b', ok: '#2f9e55',
+};
+export const STATE_ICONS = {
+  sin_computadora: '✕', sin_correo: '!', sin_cuenta_m365: '!', cuenta_bloqueada: '⊘', sin_licencia: '–', ok: '✓',
 };
 export const MONTHS = [
   'ene', 'feb', 'mar', 'abr', 'may', 'jun',
@@ -456,7 +460,7 @@ export function buildSectionModel(snapshot, data, period, filter, today) {
   });
   const states = Object.entries(STATES).map(([key, label]) => ({
     label, count: data.people.filter(person => person.statusKey === key).length,
-    color: STATE_COLORS[key], series: {},
+    color: STATE_COLORS[key], icon: STATE_ICONS[key], series: {},
   }));
   const licenseSeries = [...data.licenses].sort((a, b) => b.assigned - a.assigned).slice(0, 8).map(row => ({
     label: row.license,

@@ -103,6 +103,14 @@ export default function HardwareChart({
         }
       });
     const ink = css.getPropertyValue('--text').trim() || '#14172b';
+    // Barra con el extremo de datos redondeado 4 px y la base recta, apoyada en el eje.
+    const barPath = (x, y, w, h, flat = false) => {
+      const r = flat ? 0 : Math.max(0, Math.min(4, w / 2, h / 2));
+      if (!w || !h) return '';
+      return horizontal ?
+        `M${x},${y}H${x + w - r}Q${x + w},${y} ${x + w},${y + r}V${y + h - r}Q${x + w},${y + h} ${x + w - r},${y + h}H${x}Z` :
+        `M${x},${y + h}V${y + r}Q${x},${y} ${x + r},${y}H${x + w - r}Q${x + w},${y} ${x + w},${y + r}V${y + h}Z`;
+    };
     const surface = css.getPropertyValue('--hx-surface').trim() || '#ffffff';
     const fitHeight = Math.max(120, target);
 
@@ -131,7 +139,7 @@ export default function HardwareChart({
       item.append('rect').attr('width', 10).attr('height', 10).attr('y', 3).attr('rx', 2)
         .attr('fill', (row, i) => row.color || colors[i % colors.length]);
       item.append('text').attr('x', 16).attr('y', 12).attr('fill', 'currentColor').style('font-size', '11px')
-        .text(row => truncateText(fullLabel(row.label), (legendWidth || width) - 70, value => {
+        .text(row => truncateText(`${row.icon ? row.icon + ' ' : ''}${fullLabel(row.label)}`, (legendWidth || width) - 70, value => {
           const probe = root.append('text').style('font-size', '11px').text(value);
           const length = probe.node().getComputedTextLength(); probe.remove(); return length;
         }));
@@ -257,12 +265,11 @@ export default function HardwareChart({
         }));
         accessible(g.append('g').attr('fill', colors[series.indexOf(key) % colors.length])
           .attr('stroke', surface).attr('stroke-width', 1)
-          .selectAll('rect').data(points).join('rect')
-          .attr('x', row => band(row.label) + inner(key))
-          .attr('y', row => scale(row.count)).attr('width', inner.bandwidth())
-          .attr('height', row => h - scale(row.count)));
+          .selectAll('path').data(points).join('path')
+          .attr('d', row => barPath(band(row.label) + inner(key), scale(row.count), inner.bandwidth(), h - scale(row.count))));
       });
     } else if (keys.length) {
+      const topKey = row => keys.filter(key => (row.series?.[key] || 0) > 0).at(-1); // solo el segmento final se redondea
       const layers = d3.stack().keys(keys)
         .value((row, key) => row.series?.[key] || 0)(data);
       layers.forEach(layer => {
@@ -272,22 +279,17 @@ export default function HardwareChart({
         }));
         accessible(g.append('g').attr('fill', colors[series.indexOf(layer.key) % colors.length])
           .attr('stroke', surface).attr('stroke-width', 1) // 2 px de separación entre segmentos
-          .selectAll('rect').data(points).join('rect')
-          .attr('x', row => horizontal ? scale(row.lower) : band(row.label))
-          .attr('y', row => horizontal ? band(row.label) : scale(row.upper))
-          .attr('width', row => horizontal ?
-            scale(row.upper) - scale(row.lower) : band.bandwidth())
-          .attr('height', row => horizontal ?
-            band.bandwidth() : scale(row.lower) - scale(row.upper)));
+          .selectAll('path').data(points).join('path')
+          .attr('d', row => horizontal ?
+            barPath(scale(row.lower), band(row.label), scale(row.upper) - scale(row.lower), band.bandwidth(), topKey(row) !== layer.key) :
+            barPath(band(row.label), scale(row.upper), band.bandwidth(), scale(row.lower) - scale(row.upper), topKey(row) !== layer.key)));
       });
     } else {
-      accessible(g.selectAll('rect').data(data).join('rect')
+      accessible(g.selectAll('path.hx-bar').data(data).join('path').attr('class', 'hx-bar')
         .attr('fill', (row, index) => row.color ||
           colors[kind === 'funnel' ? index % colors.length : 0])
-        .attr('x', row => horizontal ? 0 : band(row.label))
-        .attr('y', row => horizontal ? band(row.label) : scale(row.count))
-        .attr('width', row => horizontal ? scale(row.count) : band.bandwidth())
-        .attr('height', row => horizontal ? band.bandwidth() : h - scale(row.count)));
+        .attr('d', row => horizontal ? barPath(0, band(row.label), scale(row.count), band.bandwidth()) :
+          barPath(band(row.label), scale(row.count), band.bandwidth(), h - scale(row.count))));
       if (horizontal) g.selectAll('.hw-bar-label').data(data).join('text')
         .attr('class', 'hw-bar-label').attr('x', row => scale(row.count) + 4)
         .attr('y', row => band(row.label) + band.bandwidth() / 2 + 4)
