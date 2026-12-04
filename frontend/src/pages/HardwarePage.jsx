@@ -283,6 +283,9 @@ export default function HardwarePage() {
   const visibleCards = (model.cards[tab] || []).filter(config => hasChartData(config, data, period));
   const cardCount = visibleCards.reduce((cells, config) => cells + (config.wide && cardCols > 1 ? 2 : 1), 0);
   const cardRows = Math.max(1, Math.ceil(cardCount / cardCols));
+  // Simetría: si la última fila queda incompleta, su última tarjeta se estira hasta el borde (sin hueco vacío).
+  const gap = cardCols > 1 ? (cardCols - cardCount % cardCols) % cardCols : 0;
+  const fillLast = config => gap ? { ...config, wide: (config.wide && cardCols > 1 ? 2 : 1) + gap } : config;
   const fitCards = !!snapshot && tab !== 'explorar' && !configMode && (tab === 'resumen' || viewMode === 'charts') &&
     cardCols > 1 && !(tab === 'resumen' && companyRules.features.personalCards && views.length);
   const cardsHeight = useFit(cardsRef, fitCards, cardRows * 260 + (cardRows - 1) * 14,
@@ -422,7 +425,7 @@ export default function HardwarePage() {
         <div className={`hw-cards${fitCards ? ' hw-cards-fit' : ''}`} ref={cardsRef}
           style={fitCards && cardsHeight ? { height: cardsHeight } : undefined}>
           {visibleCards.map((config, index) => (
-            <FixedCard key={`${tab}-${index}`} config={config} data={data} fit={fitCards}
+            <FixedCard key={`${tab}-${index}`} config={index === visibleCards.length - 1 ? fillLast(config) : config} data={data} fit={fitCards}
               period={period} snapshot={snapshot} onDrill={drill} />
           ))}
         </div>

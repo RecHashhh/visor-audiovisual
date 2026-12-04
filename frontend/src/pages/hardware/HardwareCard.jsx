@@ -3,7 +3,8 @@ import { Table } from './HardwareTable';
 import { comparison, explore, periodYears } from './metrics';
 
 export function Card({ title, onDetail, actions, unit, wide = false, children }) {
-  return <section className={`hw-card${wide ? ' hw-card-wide' : ''}`}>
+  // wide: true ocupa 2 columnas; un número ocupa esas columnas (la última tarjeta completa su fila).
+  return <section className={`hw-card${wide ? ' hw-card-wide' : ''}`} style={typeof wide === 'number' ? { '--hx-span': wide } : undefined}>
     <header>
       <h3 title={title}>{title}</h3>
       {unit && <span className="hx-card-unit">{unit}</span>}

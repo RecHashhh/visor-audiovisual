@@ -261,7 +261,7 @@
 .hw-cards-fit .hw-card > small, .hw-cards-fit .hw-legend, .hw-cards-fit .hw-tooltip { flex: none; }
 
 /* Tarjeta ancha (calendario de vencimientos): ocupa dos columnas del tablero. */
-.hw-card-wide { grid-column: span 2; }
+.hw-card-wide { grid-column: span var(--hx-span, 2); }
 @media (max-width: 700px) { .hw-card-wide { grid-column: auto; } }
 
 /* Tooltip flotante: no ocupa alto en la tarjeta (antes empujaba el gráfico y lo hacía temblar). */

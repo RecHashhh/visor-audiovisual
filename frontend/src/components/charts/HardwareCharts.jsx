@@ -8,10 +8,13 @@ export const number = value => new Intl.NumberFormat('es-CO', {
 }).format(value || 0);
 export const usd = value => '$' + number(value);
 const MONTHS_SHORT = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
+// Orden fijo validado (scripts/validate_palette.js de la skill dataviz): daltonismo ΔE ≥ 10,
+// visión normal ≥ 18 y contraste ≥ 3:1 en oscuro. Tonos suaves, no saturados.
 export const PALETTE = [
-  '#5a78d1', '#c98232', '#3f9a6b', '#cf5c50',
-  '#8b78d0', '#7d8aa5', '#c96b98', '#2f968c',
+  '#4a7fd4', '#e07a3f', '#1fa88a', '#d9a21b',
+  '#d97aa5', '#2f8f3e', '#7a62d6', '#d9534f',
 ];
+const PALETTE_DARK = ['#5b8ce0', '#e07a3f', '#1fa88a', '#c98f15', '#d97aa5', '#2f9a42', '#8f7ce8', '#e05a5b'];
 
 // Los segmentos entregan etiqueta, serie y registro para abrir el detalle exacto.
 export default function HardwareChart({
@@ -71,7 +74,8 @@ export default function HardwareChart({
     setTip(null);
     if (!data.length) return;
     const css = getComputedStyle(host.current);
-    const colors = PALETTE.map((color, index) => index === 0 ? css.getPropertyValue('--hx-chart').trim() || color : color);
+    const dark = document.documentElement.dataset.theme === 'dark';
+    const colors = dark ? PALETTE_DARK : PALETTE;
     const axisColor = css.getPropertyValue('--text-dim').trim() || '#64748b';
     const format = unit === 'usd' ? usd : number;
     const horizontal = ['horizontal', 'funnel'].includes(kind);
@@ -99,6 +103,7 @@ export default function HardwareChart({
         }
       });
     const ink = css.getPropertyValue('--text').trim() || '#14172b';
+    const surface = css.getPropertyValue('--hx-surface').trim() || '#ffffff';
     const fitHeight = Math.max(120, target);
 
     // Waffle: un cuadro por unidad (persona), color por estado; leyenda con cifras a la derecha.
@@ -251,6 +256,7 @@ export default function HardwareChart({
           ...row, count: row.series?.[key] || 0, seriesName: key,
         }));
         accessible(g.append('g').attr('fill', colors[series.indexOf(key) % colors.length])
+          .attr('stroke', surface).attr('stroke-width', 1)
           .selectAll('rect').data(points).join('rect')
           .attr('x', row => band(row.label) + inner(key))
           .attr('y', row => scale(row.count)).attr('width', inner.bandwidth())
@@ -265,6 +271,7 @@ export default function HardwareChart({
           count: point[1] - point[0], seriesName: layer.key,
         }));
         accessible(g.append('g').attr('fill', colors[series.indexOf(layer.key) % colors.length])
+          .attr('stroke', surface).attr('stroke-width', 1) // 2 px de separación entre segmentos
           .selectAll('rect').data(points).join('rect')
           .attr('x', row => horizontal ? scale(row.lower) : band(row.label))
           .attr('y', row => horizontal ? band(row.label) : scale(row.upper))
@@ -308,7 +315,7 @@ export default function HardwareChart({
           const next = new Set(previous);
           if (next.has(key)) next.delete(key); else next.add(key);
           return next;
-        })} style={{ '--hw-series': index === 0 ? 'var(--hx-accent, #192d96)' : PALETTE[index % PALETTE.length] }}>
+        })} style={{ '--hw-series': (document.documentElement.dataset.theme === 'dark' ? PALETTE_DARK : PALETTE)[index % PALETTE.length] }}>
         <span>{key === 'LAPTOP' ? 'Laptops' : typeLabel(key)}</span>
       </button>)}
     </div>}
