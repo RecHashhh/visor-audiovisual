@@ -161,7 +161,7 @@ export function Table({
         <tbody>
           {pageRows.map((r, i) => <tr key={i} className={selected.has(rows.indexOf(r)) ? 'hx-row-selected' : undefined}>
             <td className="hx-row-select"><input type="checkbox" checked={selected.has(rows.indexOf(r))}
-              aria-label={`Seleccionar fila ${currentPage * limit + i + 1}`}
+              aria-label={`Seleccionar ${String(r.code || r.cedula || value(r, columns[0]) || '').trim() || `fila ${currentPage * limit + i + 1}`}`}
               onChange={() => toggleRow(r)} /></td>
             {visible.map(c => <td key={c[0]} className={wraps.has(c[0]) ? 'hw-col-wrap' : undefined}>
               {c[3] ? c[3](value(r, c)) : value(r, c)}
