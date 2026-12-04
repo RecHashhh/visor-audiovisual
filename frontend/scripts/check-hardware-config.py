@@ -53,6 +53,9 @@ def run(browser, mode='ok'):
                 access = body
                 route.fulfill(json=access)
                 return
+            if path == 'hardware/access/invite':
+                route.fulfill(json={'status': 'pending', 'label': 'Invitación pendiente'})
+                return
             raise AssertionError(f'Escritura inesperada: {path}')
         failed = {'access-error': 'hardware/access', 'settings-error': 'hardware/settings',
                   'views-error': 'hardware/views', 'photo-error': 'hardware'}.get(mode)
@@ -64,6 +67,7 @@ def run(browser, mode='ok'):
                    'sections': '*', 'groups': []},
             'hardware': SNAPSHOT, 'hardware/settings': settings,
             'hardware/views': {'views': [{'id': 'guardada', 'name': 'Vista conservada', 'measure': 'equipment', 'dimension': 'type', 'split': '', 'kind': 'bars', 'top': 10}]}, 'hardware/access': access,
+            'hardware/access/status': {'status': 'missing', 'label': 'No está en el tenant'},
         }
         route.fulfill(json=responses.get(path, {}))
 
@@ -123,7 +127,23 @@ with sync_playwright() as p:
     expect(name).not_to_have_attribute('aria-invalid', 'true')
     page.get_by_role('button', name='Descartar', exact=True).click()
     section(page, 'Accesos por empresa')
+    email = page.get_by_role('textbox', name='Correo o dominio de la regla 1', exact=True)
+    email.fill('ti@demo.example')
+    invite = page.get_by_role('button', name='Invitar', exact=True)
+    expect(invite).to_be_visible()
+    assert invite.locator('xpath=ancestor::td').get_attribute('data-label') == 'Acciones'
+    expect(page.locator('.hx-pill-warn').filter(has_text='No está en el tenant')).to_be_visible()
+    invite.click()
+    expect(page.get_by_text('Invitación pendiente', exact=True)).to_be_visible()
+    page.get_by_role('button', name='Descartar', exact=True).click()
     page.get_by_role('combobox', name='Empresas de la regla 1', exact=True).click()
+    popup = page.locator('.hx-select-floating')
+    assert popup.evaluate("el => el.matches(':popover-open')")
+    option = page.get_by_role('option', name='Empresa Demo', exact=True)
+    option.click()
+    expect(option).to_have_attribute('aria-selected', 'false')
+    option.click()
+    expect(option).to_have_attribute('aria-selected', 'true')
     page.get_by_role('searchbox', name='Buscar en Empresas de la regla 1').fill('consulta temporal')
     page.get_by_role('button', name='Agregar regla', exact=True).click()
     expect(page.get_by_role('combobox', name='Empresas de la regla 1', exact=True)).to_contain_text('Ninguna empresa')
@@ -149,17 +169,40 @@ with sync_playwright() as p:
     page.remove_listener('dialog', dismiss)
     page.get_by_role('button', name='Descartar', exact=True).click()
 
-    for width in [1366, 1024, 390]:
+    section(page, 'Tipos de equipo')
+    page.get_by_role('button', name='Quitar Laptop del tablero', exact=True).click()
+    expect(page.get_by_role('button', name='Guardar cambios', exact=True)).to_be_disabled()
+    expect(page.locator('.hx-pill-bad').filter(has_text='No')).to_be_visible()
+    page.get_by_role('button', name='Descartar', exact=True).click()
+    section(page, 'Cargos excluidos')
+    page.get_by_role('searchbox', name='Buscar cargo', exact=True).fill('Analista')
+    page.get_by_role('button', name='Agregar cargo', exact=True).click()
+    expect(page.get_by_role('button', name='Volver a contar Analista', exact=True)).to_be_visible()
+    page.get_by_role('button', name='Descartar', exact=True).click()
+    section(page, 'Consorcios')
+    page.get_by_role('button', name='Agregar consorcio', exact=True).click()
+    expect(page.get_by_role('button', name='Guardar cambios', exact=True)).to_be_disabled()
+    assert page.locator('[aria-invalid="true"][aria-describedby]').count() >= 2
+    page.get_by_role('button', name='Descartar', exact=True).click()
+
+    for width in [1906, 1366, 390]:
         page.set_viewport_size({'width': width, 'height': 900})
-        for label in ['Accesos por empresa', 'Empresa por factura', 'Empresas del grupo', 'Tipos de equipo', 'Cargos excluidos', 'Precios de licencias']:
+        for label in ['Accesos por empresa', 'Empresa por factura', 'Empresas del grupo', 'Consorcios', 'Correcciones de empresa', 'Tipos de equipo', 'Cargos excluidos', 'Precios de licencias', 'Funciones opcionales']:
             section(page, label)
-            page.screenshot(path=str(OUT / f'{width}-{label.split()[0]}.png'))
+            page.screenshot(animations='disabled', path=str(OUT / f'{width}-{label.split()[0]}.png'))
+            assert page.locator('.hwc-main th:not([scope="col"])').count() == 0
+            assert page.locator('.hwc-main .hwc-rule, .hwc-main .hwc-stats, .hwc-main .hwc-note').count() == 0
             assert page.evaluate('document.documentElement.scrollWidth <= innerWidth + 1'), (width, label,
                 page.evaluate("""[...document.querySelectorAll('body *')].filter(el => el.getBoundingClientRect().right > innerWidth + 1 && getComputedStyle(el).position !== 'fixed').slice(0, 12).map(el => [el.tagName, el.className, Math.round(el.getBoundingClientRect().width)])"""))
     assert not errors, errors
     assert all('_key' not in json.dumps(body) for _, body in writes)
+    page.set_viewport_size({'width': 1366, 'height': 900})
+    page.locator('.topbar button[aria-label="Cambiar a tema oscuro"]').click()
+    for label in ['Accesos por empresa', 'Precios de licencias', 'Funciones opcionales']:
+        section(page, label)
+        page.screenshot(animations='disabled', path=str(OUT / f'admin-dark-{label.split()[0]}.png'))
     context.close()
-    print('PASS: guardados, validación, filtros estables, identidad de filas, navegación y 18 vistas adaptables')
+    print('PASS: guardados, validación, filtros estables, identidad de filas, navegación y 27 vistas adaptables')
 
     context, page, errors, writes = run(browser)
     page.get_by_role('link', name='Volver al tablero').click()
@@ -225,7 +268,7 @@ with sync_playwright() as p:
         page.set_viewport_size({'width': width, 'height': 900})
         for label in ['Resumen', 'Estado de equipos', 'Compras', 'Bajas y vida útil', 'Seguros y garantías', 'Personas', 'Licencias', 'Proyectos', 'Calidad de datos', 'Explorar', 'Cierre mensual']:
             page.get_by_role('tab', name=label, exact=True).click()
-            page.screenshot(path=str(OUT / f'redesign-{width}-{label.split()[0]}.png'))
+            page.screenshot(animations='disabled', path=str(OUT / f'redesign-{width}-{label.split()[0]}.png'))
             assert page.evaluate('document.documentElement.scrollWidth <= innerWidth + 1'), (width, label)
             assert page.locator('th:not([scope])').count() == 0
             if width == 1366:
@@ -242,7 +285,7 @@ with sync_playwright() as p:
     expect(legend).to_have_attribute('aria-pressed', 'true')
     page.locator('.topbar button[aria-label="Cambiar a tema oscuro"]').click()
     page.wait_for_timeout(200)
-    page.screenshot(path=str(OUT / 'redesign-dark.png'))
+    page.screenshot(animations='disabled', path=str(OUT / 'redesign-dark.png'))
     assert not errors, errors
     context.close()
     print('PASS: funciones opcionales, descarte, persistencia, tarjetas conservadas, 22 vistas sin desborde y tema oscuro')

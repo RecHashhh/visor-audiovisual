@@ -80,9 +80,9 @@ export default function InvoiceCompanies({ items, groups, invoiceCompanies, onSa
             <td className="num">{money(row.value)}</td>
             <td className="hwc-muted">{assigned[row.invoice] ? <s>{row.derived}</s> : row.derived}</td>
             <td><select aria-label={`Empresa de la factura ${row.invoice}`} value={assigned[row.invoice] || ''} disabled={saving}
-              className={assigned[row.invoice] ? 'is-set' : undefined}
+              className={assigned[row.invoice] ? 'is-set' : 'hx-pending-select'}
               onChange={event => setAssigned({ ...assigned, [row.invoice]: event.target.value })}>
-              <option value="">Sin asignar</option>
+              <option value="">Por revisar</option>
               {groups.map(group => <option key={group.ruc} value={group.ruc}>{group.shortName}</option>)}
             </select></td>
           </tr>;

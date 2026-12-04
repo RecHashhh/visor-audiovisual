@@ -87,7 +87,7 @@ export default function HardwareConfig({ ready, loadError, settings, groups, ite
   };
   const common = { saving, onDirtyChange: setDirty };
 
-  return <div className="hwc">
+  return <div className="hwc hx-admin">
     <nav className="hwc-nav" aria-label="Secciones de configuración">
       {GROUPS.map(([group, sections]) => <div key={group} className="hwc-nav-group">
         <h3>{group}</h3>

@@ -1,4 +1,5 @@
 .ss-root { position: relative; width: 190px; max-width: 100%; min-width: 0; font-size: 12px; }
+.ss-popup.hx-select-floating { position: fixed; inset: auto; margin: 0; overflow: auto; }
 .ss-control { width: 100%; display: flex; align-items: center; justify-content: space-between; gap: 12px; box-sizing: border-box; padding: 8px 10px; border: 1px solid var(--border); background: var(--bg); color: var(--text); border-radius: 6px; font: inherit; min-height: 34px; cursor: pointer; text-align: left; }
 .ss-control > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ss-control > svg { flex-shrink: 0; color: var(--text-dim); }

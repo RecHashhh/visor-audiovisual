@@ -37,17 +37,21 @@ export default function LicensePrices({ prices, skus, onSave, saving, onDirtyCha
     }}>
     <div className="hwc-table-wrap">
       <table className="hwc-table">
-        <thead><tr><th scope="col">Licencia</th><th scope="col" className="num">Asignadas</th><th scope="col" className="num">USD al mes</th><th scope="col" className="num">Costo mensual</th></tr></thead>
+        <thead><tr><th scope="col">Licencia</th><th scope="col">SKU</th><th scope="col" className="num">Compradas</th><th scope="col" className="num">Asignadas</th><th scope="col" className="num">USD por usuario/mes</th><th scope="col" className="num">Costo mensual</th></tr></thead>
         <tbody>{rows.map(key => {
           const sku = bySku.get(key);
           return <tr key={key}>
-            <td><span className="hwc-license">{sku?.license || key}</span>{sku?.license && sku.license !== key && <small className="mono hwc-muted">{key}</small>}</td>
+            <td><span className="hwc-license">{sku?.license || key}</span></td>
+            <td className="mono hwc-muted">{key}</td>
+            <td className="num">{sku ? (Number(sku.purchased) || 0).toLocaleString('es') : <span className="hwc-muted">Sin datos</span>}</td>
             <td className="num">{sku ? (Number(sku.assigned) || 0).toLocaleString('es') : <span className="hwc-muted">Sin datos</span>}</td>
             <td className="num"><input type="number" min="0" max="100000" step="0.01" className="hwc-price" aria-label={`Precio de ${key}`}
               value={draft[key] ?? ''} placeholder="0,00" disabled={saving}
               aria-invalid={!validPrice(key) || undefined}
-              onChange={event => setDraft({ ...draft, [key]: event.target.value })} /></td>
-            <td className="num">{value(key) == null ? <span className="hwc-muted">Sin precio</span> : usd(cost(key))}</td>
+              aria-describedby={!validPrice(key) ? `hx-price-${key}-error` : undefined}
+              onChange={event => setDraft({ ...draft, [key]: event.target.value })} />
+              {!validPrice(key) && <small id={`hx-price-${key}-error`} className="hwc-field-error">Precio entre 0 y 100000</small>}</td>
+            <td className="num">{value(key) == null ? <span className="hx-pill hx-pill-warn">Sin precio</span> : usd(cost(key))}</td>
           </tr>;
         })}</tbody>
       </table>

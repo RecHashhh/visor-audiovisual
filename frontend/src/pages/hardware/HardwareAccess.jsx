@@ -14,7 +14,7 @@ const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const DOMAIN = /^@[a-z0-9-]+(\.[a-z0-9-]+)+$/;
 const EMPTY = { rules: [], tabs: ['resumen', 'estado', 'compras', 'bajas', 'proyectos'] };
 
-function AccountStatus({ email }) {
+function AccountStatus({ email, children, disabled }) {
   const [status, setStatus] = useState(null);
   const [failure, setFailure] = useState('');
   const [busy, setBusy] = useState(false);
@@ -29,19 +29,25 @@ function AccountStatus({ email }) {
     }, 400);
     return () => { live = false; clearTimeout(timer); };
   }, [email, attempt]);
-  if (!EMAIL.test(email)) return null;
-  return <div className="hwc-fix-account" role="status">
-    <small>{failure || status?.label || 'Consultando Entra…'}</small>
-    {failure && <button type="button" className="btn btn-ghost" onClick={() => setAttempt(attempt + 1)}>Reintentar</button>}
-    {status?.status === 'missing' && <button type="button" className="btn btn-ghost" disabled={busy || Boolean(status.error)}
+  return <>
+    <td data-label="Cuenta en Entra"><div className="hwc-fix-account" role="status">
+      {EMAIL.test(email) ? <span className={`hx-pill ${failure || status?.status === 'missing' || status?.status === 'pending' ? 'hx-pill-warn' : status?.status === 'allowed' ? 'hx-pill-ok' : status?.status === 'disabled' ? 'hx-pill-bad' : ''}`}>{status?.label || (failure ? 'Por revisar' : 'Consultando Entra…')}</span> : <span className="hwc-muted">{email.startsWith('@') ? 'Por dominio' : '—'}</span>}
+      {failure && <small className="hwc-field-error" role="alert">{failure}</small>}
+      {status?.error && <small className="hwc-field-error">{status.error}</small>}
+      {status?.adminUrl && <a href={status.adminUrl} target="_blank" rel="noreferrer">Abrir Entra</a>}
+    </div></td>
+    <td className="hwc-actions" data-label="Acciones"><div className="hx-row-actions">
+    {failure && <button type="button" className="btn btn-ghost" disabled={disabled || busy} onClick={() => setAttempt(attempt + 1)}>Reintentar</button>}
+    {status?.status === 'missing' && <button type="button" className="btn btn-ghost" disabled={disabled || busy || Boolean(status.error)}
       onClick={async () => {
         setBusy(true); setFailure('');
         try { setStatus(await api.inviteHardwareAccess(email)); }
         catch (error) { setFailure(error.message); }
         finally { setBusy(false); }
-      }}>{busy ? 'Invitando…' : status.error || 'Invitar'}</button>}
-    {status?.adminUrl && <a href={status.adminUrl} target="_blank" rel="noreferrer">Abrir Entra</a>}
-  </div>;
+      }}>{busy ? 'Invitando…' : 'Invitar'}</button>}
+    {children}
+    </div></td>
+  </>;
 }
 
 const itemProjects = item => {
@@ -117,6 +123,7 @@ export default function HardwareAccess({ access, error, groups, items, invoiceCo
 
   return <ConfigPanel id="accesos" title="Accesos por empresa o proyecto"
     description="Quien coincida con una regla entra solo a Hardware y ve únicamente los equipos de esas empresas o proyectos. El correo exacto gana sobre el dominio. Administración y Equipo TI siempre ven todo."
+    help="Los correos de otro dominio (por ejemplo @cfmquito.com) deben existir en Entra ID de RIPCONCIV, como usuarios o invitados, para poder iniciar sesión."
     stats={[['Reglas', rules.length], ['Por correo', rules.length - domains], ['Por dominio', domains]]}
     toolbar={<>
       <input type="search" className="hwc-search" placeholder="Buscar correo o nombre" aria-label="Buscar regla"
@@ -129,70 +136,68 @@ export default function HardwareAccess({ access, error, groups, items, invoiceCo
     </>}
     dirty={dirty} saving={saving || savingSettings} canSave={!invalid} onSave={save} onDiscard={() => { discard(); setFailure(''); }}
     problem={failure || error || (dirty && invalid ? 'Revisa las reglas marcadas antes de guardar' : '')} notice={notice}>
-    <p className="hwc-note">Los correos de otro dominio (por ejemplo @cfmquito.com) deben existir en Entra ID de RIPCONCIV, como usuarios o invitados, para poder iniciar sesión.</p>
+
 
     {!rules.length ? <div className="hwc-empty">
       <h3>Aún no hay accesos por empresa</h3>
       <p>Agrega una regla con un correo (tecnologia@cfmquito.com) o un dominio completo (@cfmquito.com) y elige qué empresa o proyecto verá. Si tiene una sola empresa, entra directo a ella.</p>
-    </div> : <div className="hwc-rules">
-      <div className="hwc-rules-head" aria-hidden="true">
-        <span>Correo o dominio</span><span>Empresas</span><span>Proyectos</span><span>Verá</span><span />
-      </div>
+    </div> : <div className="hwc-table-wrap"><table className="hwc-table hx-access-table">
+      <thead><tr>{['Correo o dominio', 'Etiqueta', 'Empresas', 'Proyectos', 'Verá', 'Cuenta en Entra', 'Acciones'].map(label => <th scope="col" key={label}>{label}</th>)}</tr></thead><tbody>
       {visible.map(({ rule, index }) => {
         const preview = rulePreview(rule, resolved, groups);
         const problem = problems[index];
-        return <div key={rule._key} className="hwc-rule">
-          <div className="hwc-field">
-            <span className="hwc-field-label" aria-hidden="true">Correo o dominio</span>
+        return <tr key={rule._key}>
+          <td data-label="Correo o dominio">
             <input value={rule.match} placeholder="tecnologia@cfmquito.com" aria-label={`Correo o dominio de la regla ${index + 1}`}
               aria-invalid={Boolean(problem.match) || undefined} disabled={saving}
               aria-describedby={problem.match ? `${rule._key}-match-error` : undefined}
               onChange={event => setRule(index, { match: event.target.value.trim().toLowerCase() })} />
-            <input className="hwc-subtle" value={rule.label} maxLength={80} placeholder="Nombre de referencia"
+            {problem.match && <small id={`${rule._key}-match-error`} className="hwc-field-error">{problem.match}</small>}
+          </td>
+          <td data-label="Etiqueta">            <input className="hwc-subtle" value={rule.label} maxLength={80} placeholder="Nombre de referencia"
               aria-label={`Nombre de referencia de la regla ${index + 1}`} disabled={saving}
               onChange={event => setRule(index, { label: event.target.value })} />
-            {problem.match && <small id={`${rule._key}-match-error`} className="hwc-field-error">{problem.match}</small>}
-            {!rule.match.startsWith('@') && <AccountStatus key={rule.match} email={rule.match} />}
-          </div>
-          <div className="hwc-field">
-            <span className="hwc-field-label" aria-hidden="true">Empresas</span>
-            <SearchSelect multiple aria-label={`Empresas de la regla ${index + 1}`} value={rule.companies} disabled={saving}
+          </td>
+          <td data-label="Empresas">
+            <SearchSelect floating multiple aria-label={`Empresas de la regla ${index + 1}`} value={rule.companies} disabled={saving}
               emptyLabel="Ninguna empresa" aria-invalid={Boolean(problem.scope) || undefined}
               aria-describedby={problem.scope ? `${rule._key}-scope-error` : undefined}
               options={companies} onChange={value => setRule(index, { companies: value })} />
-          </div>
-          <div className="hwc-field">
-            <span className="hwc-field-label" aria-hidden="true">Proyectos</span>
-            <SearchSelect multiple aria-label={`Proyectos de la regla ${index + 1}`} value={rule.projects} disabled={saving}
+          </td>
+          <td data-label="Proyectos">
+            <SearchSelect floating multiple aria-label={`Proyectos de la regla ${index + 1}`} value={rule.projects} disabled={saving}
               emptyLabel="Ningún proyecto" aria-invalid={Boolean(problem.scope) || undefined}
               aria-describedby={problem.scope ? `${rule._key}-scope-error` : undefined}
               options={projects} onChange={value => setRule(index, { projects: value })} />
             {problem.scope && <small id={`${rule._key}-scope-error`} className="hwc-field-error">{problem.scope}</small>}
-          </div>
-          <div className="hwc-preview">
+          </td>
+          <td data-label="Verá"><div className="hwc-preview">
             <b>{preview.length.toLocaleString('es')}</b>
             <small>{preview.length === 1 ? 'equipo' : 'equipos'}</small>
             <span className="hwc-tag">{rule.match.startsWith('@') ? 'Dominio' : 'Correo'}</span>
-          </div>
+          </div></td>
+          <AccountStatus key={rule.match} email={rule.match} disabled={saving}>
           <button type="button" className="icon-btn icon-btn-danger" disabled={saving} aria-label={`Quitar la regla ${index + 1}`}
             title="Quitar regla" onClick={() => setDraft({ ...draft, rules: rules.filter((_, i) => i !== index) })}>
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round"><path d="M5 7h14M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3" /></svg>
           </button>
-        </div>;
+          </AccountStatus>
+        </tr>;
       })}
-      {!visible.length && <p className="hwc-muted">Ninguna regla coincide con «{query}».</p>}
-    </div>}
+      {!visible.length && <tr><td colSpan={7} className="hwc-muted">Ninguna regla coincide con «{query}».</td></tr>}
+    </tbody></table></div>}
 
     <fieldset className="hwc-tabs">
       <legend>Pestañas que ven estos accesos <small>{tabs.length} de {SCOPE_TABS.length}</small></legend>
       <div className="hwc-chips">
         {SCOPE_TABS.map(([key, label]) => <label key={key} className={`hwc-chip${tabs.includes(key) ? ' is-on' : ''}`}>
-          <input type="checkbox" checked={tabs.includes(key)} disabled={saving}
+          <input type="checkbox" checked={tabs.includes(key)} disabled={saving} aria-label={`Pestaña ${label}`}
+            aria-invalid={!tabs.length || undefined} aria-describedby={!tabs.length ? 'hx-tabs-error' : undefined}
             onChange={() => setDraft({ ...draft, tabs: tabs.includes(key) ? tabs.filter(t => t !== key) : [...tabs, key] })} />
           {label}
         </label>)}
       </div>
-      {!tabs.length && <small className="hwc-field-error">Elige al menos una pestaña.</small>}
+      {!tabs.length && <small id="hx-tabs-error" className="hwc-field-error">Elige al menos una pestaña.</small>}
       <small className="hwc-muted">El cierre mensual nunca se muestra a estos accesos: es de todo RIPCON.</small>
     </fieldset>
   </ConfigPanel>;

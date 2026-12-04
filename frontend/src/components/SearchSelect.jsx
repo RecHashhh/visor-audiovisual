@@ -3,12 +3,13 @@ import { filterOptions, matchRange } from './searchSelectUtils.mjs';
 import './SearchSelect.css';
 
 export default function SearchSelect({ options, value, onChange, multiple = false,
-  disabled = false, placeholder = 'Buscar…', emptyLabel = 'Todos', 'aria-label': ariaLabel,
+  disabled = false, floating = false, placeholder = 'Buscar…', emptyLabel = 'Todos', 'aria-label': ariaLabel,
   'aria-describedby': ariaDescribedBy, 'aria-invalid': ariaInvalid }) {
   const id = useId();
   const host = useRef(null);
   const input = useRef(null);
   const trigger = useRef(null);
+  const popup = useRef(null);
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState('');
   const [active, setActive] = useState(0);
@@ -27,13 +28,38 @@ export default function SearchSelect({ options, value, onChange, multiple = fals
   const expand = (text = '') => { setQuery(text); setActive(0); setOpen(true); };
   useEffect(() => {
     if (!open) return;
+    if (floating) {
+      // La capa superior evita el recorte de las tablas sin sacar el menú de su DOM accesible.
+      const position = () => {
+        const rect = trigger.current.getBoundingClientRect();
+        const width = Math.min(Math.max(rect.width, 240), window.innerWidth - 32);
+        const below = window.innerHeight - rect.bottom - 16;
+        const above = below < 200 && rect.top > below;
+        Object.assign(popup.current.style, {
+          left: `${Math.max(16, Math.min(rect.left, window.innerWidth - width - 16))}px`,
+          width: `${width}px`, top: above ? 'auto' : `${rect.bottom + 4}px`,
+          bottom: above ? `${window.innerHeight - rect.top + 4}px` : 'auto',
+          maxHeight: `${Math.max(100, (above ? rect.top : below) - 8)}px`,
+        });
+      };
+      position();
+      popup.current.showPopover?.();
+      input.current?.focus();
+      const reposition = event => { if (!popup.current?.contains(event.target)) position(); };
+      window.addEventListener('resize', position);
+      window.addEventListener('scroll', reposition, true);
+      return () => {
+        window.removeEventListener('resize', position);
+        window.removeEventListener('scroll', reposition, true);
+      };
+    }
     const rect = host.current.getBoundingClientRect();
     // Px de pantalla → px del componente cuando la página tiene zoom (Hardware en monitores grandes).
     const zoom = host.current.currentCSSZoom || 1;
     const width = Math.min(Math.max(rect.width / zoom, 240), (window.innerWidth - 32) / zoom);
     setPopupLeft(Math.min(0, (window.innerWidth - 16 - rect.left) / zoom - width));
     input.current?.focus();
-  }, [open]);
+  }, [open, floating]);
   useEffect(() => {
     const outside = event => { if (!host.current?.contains(event.target)) close(); };
     document.addEventListener('pointerdown', outside);
@@ -98,7 +124,7 @@ export default function SearchSelect({ options, value, onChange, multiple = fals
         <path d="m4 6 4 4 4-4" fill="none" stroke="currentColor" strokeWidth="1.6" />
       </svg>
     </button>
-    {open && <div className="ss-popup" style={{ left: popupLeft }}>
+    {open && <div ref={popup} className={`ss-popup${floating ? ' hx-select-floating' : ''}`} popover={floating ? 'manual' : undefined} style={floating ? undefined : { left: popupLeft }}>
       <div className="ss-search">
         <input ref={input} type="search" aria-label={`Buscar en ${ariaLabel || 'opciones'}`}
           aria-controls={`${id}-list`} aria-activedescendant={index >= 0 ? `${id}-${index}` : undefined}

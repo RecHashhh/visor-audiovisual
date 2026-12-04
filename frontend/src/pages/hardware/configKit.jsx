@@ -1,3 +1,4 @@
+import Help from '../../components/Help';
 import { useEffect, useRef, useState } from 'react';
 
 const ICONS = {
@@ -13,22 +14,32 @@ const ICONS = {
 export const Icon = ({ name, size = 18 }) => <svg className="hwc-icon" viewBox="0 0 24 24" width={size} height={size} fill="none"
   stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{ICONS[name]}</svg>;
 
-/** Estructura común de cada sección: cabecera, indicadores, herramientas, contenido y barra de guardado. */
-export function ConfigPanel({ id, title, description, stats = [], toolbar, dirty, saving, canSave = true, problem, notice,
+/** Descripciones breves; el detalle de cada sección queda en la ayuda de la cabecera. */
+const DESCRIPTIONS = {
+  accesos: 'Cada correo o dominio ve solo las empresas y proyectos elegidos.',
+  facturas: 'Asigna la empresa compradora de cada factura.',
+  empresas: 'RUC y nombres cortos que se muestran en filtros y tablas.',
+  consorcios: 'Reconoce el consorcio por el texto del proyecto.',
+  correcciones: 'Corrige la empresa por texto o por código de equipo.',
+  tipos: 'Tipos de RIP_TIC que cuentan en el tablero, compras y bajas.',
+  cargos: 'Cargos que quedan fuera del personal objetivo.',
+  precios: 'Precio por usuario al mes para estimar el costo y el ahorro.',
+  funciones: 'Partes del tablero que se pueden esconder sin borrar sus datos.',
+};
+
+export function ConfigPanel({ id, title, description, help, stats = [], toolbar, dirty, saving, canSave = true, problem, notice,
   onSave, onDiscard, children }) {
   return <section className="hwc-panel" aria-labelledby={`${id}-title`}>
     <header className="hwc-head">
       <div className="hwc-head-text">
-        <h2 id={`${id}-title`}><Icon name={id} size={20} />{title}</h2>
-        <p>{description}</p>
+        <div className="hx-config-title"><h2 id={`${id}-title`}>{title}</h2>
+          {(help || description) && <Help asButton text={[description, help].filter(Boolean).join(' ')} />}</div>
+        <p>{DESCRIPTIONS[id] || description}
+          {stats.length > 0 && <small className="hx-config-counts">{stats.map(([label, value]) => `${value} ${label.toLowerCase()}`).join(' · ')}</small>}
+        </p>
       </div>
-      {stats.length > 0 && <dl className="hwc-stats">
-        {stats.map(([label, value, tone]) => <div key={label} className={tone ? `hwc-stat-${tone}` : undefined}>
-          <dt>{label}</dt><dd>{value}</dd>
-        </div>)}
-      </dl>}
+      {toolbar && <div className="hx-config-tools">{toolbar}</div>}
     </header>
-    {toolbar && <div className="hwc-toolbar">{toolbar}</div>}
     <div className="hwc-body">{children}</div>
     {onSave && <footer className={`hwc-savebar${dirty ? ' is-dirty' : ''}`}>
       <span className="hwc-savebar-state" role="status">
