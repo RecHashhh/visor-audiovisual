@@ -20,13 +20,15 @@ export function Table({
   fill = false
 }) {
   const [query, setQuery] = useState(''),
+    [hiddenColumns, setHiddenColumns] = useState(new Set()),
+    [selected, setSelected] = useState(new Set()),
     [order, setOrder] = useState(null),
     [page, setPage] = useState(0),
     [filters, setFilters] = useState({}),
     [menu, setMenu] = useState(null); // { key, anchor } del filtro de columna abierto
   const scroller = useRef(null);
   // Otra tabla en el mismo lugar: sus filtros no aplican.
-  useEffect(() => { setFilters({}); setMenu(null); setOrder(null); setPage(0); }, [title]);
+  useEffect(() => { setFilters({}); setMenu(null); setOrder(null); setPage(0); setSelected(new Set()); setHiddenColumns(new Set()); }, [title]);
   const value = (row, col) => col[2] ? col[2](row) :
     ['value', 'monthlyCost', 'saving'].includes(col[0]) ? usd(row[col[0]]) :
       col[0] === 'type' ? typeLabel(row[col[0]]) : row[col[0]] ?? '';
@@ -64,6 +66,20 @@ export function Table({
     a.click();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
   };
+  const exportExcel = () => {
+    // SpreadsheetML de Excel: texto explícito para conservar códigos, ceros y evitar fórmulas.
+    const escape = text => String(text ?? '').replace(/[<>&"']/g, char => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;', '"': '&quot;', "'": '&apos;' })[char])
+      .replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g, '');
+    const cells = [columns.map(column => column[1]), ...filtered.map(row => columns.map(column => value(row, column)))];
+    const xml = '<?xml version="1.0" encoding="UTF-8"?><?mso-application progid="Excel.Sheet"?>' +
+      '<Workbook xmlns="urn:schemas-microsoft-com:office:spreadsheet" xmlns:ss="urn:schemas-microsoft-com:office:spreadsheet">' +
+      '<Worksheet ss:Name="Hardware"><Table>' + cells.map(row => '<Row>' + row.map(cell =>
+        `<Cell><Data ss:Type="String">${escape(cell)}</Data></Cell>`).join('') + '</Row>').join('') + '</Table></Worksheet></Workbook>';
+    const url = URL.createObjectURL(new Blob([xml], { type: 'application/vnd.ms-excel;charset=utf-8' }));
+    const anchor = document.createElement('a');
+    anchor.href = url; anchor.download = filename + '.xml'; anchor.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  };
   const maxHeight = useFit(scroller, fill, 220, [rows, query, page, order?.key, filters]);
   const pages = Math.max(1, Math.ceil(filtered.length / limit));
   const currentPage = Math.min(page, pages - 1);
@@ -71,8 +87,14 @@ export function Table({
   // Columnas sin ningún dato en el resultado: se ocultan en pantalla, el CSV las conserva.
   const shown = columns.filter(c => filters[c[0]] || filtered.some(r => String(value(r, c) ?? '').trim() !== ''));
   const hidden = filtered.length ? columns.filter(c => !shown.includes(c)) : [];
-  const visible = filtered.length ? shown : columns;
+  const visible = (filtered.length ? shown : columns).filter(column => !hiddenColumns.has(column[0]));
   const wraps = new Set(visible.filter(c => pageRows.some(r => String(value(r, c)).length > WRAP_AT)).map(c => c[0]));
+  const toggleRow = row => setSelected(previous => {
+    const next = new Set(previous), index = rows.indexOf(row);
+    if (next.has(index)) next.delete(index); else next.add(index);
+    return next;
+  });
+  const allPageSelected = pageRows.length > 0 && pageRows.every(row => selected.has(rows.indexOf(row)));
   return <section className={`hw-table-section${fill ? ' hw-table-fill' : ''}`}>
   <div className="hw-toolbar hw-table-head">
     <h3>
@@ -92,19 +114,30 @@ export function Table({
         setQuery(e.target.value);
         setPage(0);
       }} />
-    {pages > 1 && <div className="hw-pager" aria-label="Páginas">
-      <button className="btn btn-sm" aria-label="Página anterior" disabled={!currentPage} onClick={() => setPage(currentPage - 1)}>‹</button>
-      <span>{currentPage + 1} / {pages}</span>
-      <button className="btn btn-sm" aria-label="Página siguiente" disabled={currentPage + 1 >= pages}
-        onClick={() => setPage(currentPage + 1)}>›</button>
-    </div>}
+    <details className="hx-columns"><summary>Columnas</summary><div>
+      {columns.map(column => <label key={column[0]}><input type="checkbox" checked={!hiddenColumns.has(column[0])}
+        onChange={() => setHiddenColumns(previous => {
+          const next = new Set(previous);
+          if (next.has(column[0])) next.delete(column[0]); else next.add(column[0]);
+          return next;
+        })} />{column[1]}</label>)}
+    </div></details>
+    <span className="hx-table-range">{filtered.length ? currentPage * limit + 1 : 0}–{Math.min((currentPage + 1) * limit, filtered.length)} de {number(filtered.length)}</span>
+    <button className="btn" onClick={exportExcel} disabled={!filtered.length}>Exportar Excel</button>
     <button className="btn" onClick={exportCsv} disabled={!filtered.length}>CSV</button>
   </div>
   {filtered.length ? <div className="hw-scroll" ref={scroller} style={fill && maxHeight ? { maxHeight } : undefined}>
       <table className="hw-table">
         <thead>
           <tr>
-            {visible.map(c => <th key={c[0]} className={c[1].length > LONG_HEAD ? 'hw-th-long' : undefined}
+            <th scope="col" className="hx-row-select"><input type="checkbox" aria-label="Seleccionar las filas de esta página"
+              checked={allPageSelected} ref={input => { if (input) input.indeterminate = !allPageSelected && pageRows.some(row => selected.has(rows.indexOf(row))); }}
+              onChange={() => setSelected(previous => {
+                const next = new Set(previous);
+                pageRows.forEach(row => { if (allPageSelected) next.delete(rows.indexOf(row)); else next.add(rows.indexOf(row)); });
+                return next;
+              })} /></th>
+            {visible.map(c => <th scope="col" key={c[0]} className={c[1].length > LONG_HEAD ? 'hw-th-long' : undefined}
               aria-sort={order?.key === c[0] ? order.dir === 1 ? 'ascending' : 'descending' : 'none'}>
               <button onClick={() => {
                   setOrder({
@@ -126,7 +159,10 @@ export function Table({
           </tr>
         </thead>
         <tbody>
-          {pageRows.map((r, i) => <tr key={i}>
+          {pageRows.map((r, i) => <tr key={i} className={selected.has(rows.indexOf(r)) ? 'hx-row-selected' : undefined}>
+            <td className="hx-row-select"><input type="checkbox" checked={selected.has(rows.indexOf(r))}
+              aria-label={`Seleccionar fila ${currentPage * limit + i + 1}`}
+              onChange={() => toggleRow(r)} /></td>
             {visible.map(c => <td key={c[0]} className={wraps.has(c[0]) ? 'hw-col-wrap' : undefined}>
               {c[3] ? c[3](value(r, c)) : value(r, c)}
             </td>)}
@@ -134,6 +170,16 @@ export function Table({
         </tbody>
       </table>
     </div> : <p className="hw-empty">Sin registros{activeFilters.length ? ' con estos filtros' : ''}</p>}
+  <footer className="hx-table-footer">
+    <span role="status">{selected.size ? `${number(selected.size)} filas seleccionadas` : `${number(filtered.length)} registros`}</span>
+    {selected.size > 0 && <button type="button" className="hw-card-link" onClick={() => setSelected(new Set())}>Quitar selección</button>}
+    <div className="hw-pager" aria-label="Páginas">
+      <button className="btn btn-sm" aria-label="Página anterior" disabled={!currentPage} onClick={() => setPage(currentPage - 1)}>‹</button>
+      <span>{currentPage + 1} / {pages}</span>
+      <button className="btn btn-sm" aria-label="Página siguiente" disabled={currentPage + 1 >= pages}
+        onClick={() => setPage(currentPage + 1)}>›</button>
+    </div>
+  </footer>
   {menuColumn && <ColumnFilter key={menu.key} label={menuColumn[1]} anchor={menu.anchor}
     values={distinctValues(applyFilters(searched, columns, filters, value, menu.key), menuColumn, value)}
     selected={filters[menu.key] || null} sort={order?.key === menu.key ? order.dir : 0}

@@ -1,10 +1,11 @@
+import { Children, Fragment } from 'react';
 import { Kpi } from './HardwareCard';
 import { measureRows, periodYears, sum } from './metrics';
 import { usd } from '../../components/charts/HardwareCharts';
 import { hasInvoice } from './v3Metrics';
 
 export const dateLabel = value => value ? new Date(value).toLocaleDateString('es-EC', {
-  timeZone: 'America/Guayaquil', day: 'numeric', month: 'numeric',
+  timeZone: 'America/Guayaquil', day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit',
 }) : 'sin fecha';
 
 // Tabla a la que lleva cada indicador: [sección, id de tabla] o filas propias.
@@ -45,7 +46,7 @@ export default function SectionKpis({ tab, data, period, model, onOpen, canRecov
   const when = years.length > 1 ? `${years[0]}–${years.at(-1)}` : years[0];
   const flow = (title, measure, money = false, context, tag) =>
     <Kpi title={title} rows={measureRows(data, measure, period)} period={period} money={money} context={context} onOpen={opener(title)} tag={tag} />;
-  return <div className={`hw-kpis hw-kpis-exec${tab === 'estado' ? ' hw-kpis-eight' : tab === 'resumen' ? ' hw-kpis-seven' : ''}`}>
+  const content = <>
     {tab === 'resumen' && <>
       {/* Primero lo que pasó en el período elegido; después lo que existe hoy. */}
       {flow('Equipos comprados', 'equipment', false, undefined, when)}
@@ -122,5 +123,26 @@ export default function SectionKpis({ tab, data, period, model, onOpen, canRecov
       {[...v.quality].sort((a, b) => a.count - b.count).slice(0, 3).map(row => current(row.label, row.count, false,
         `Faltan ${row.missing.toLocaleString('es')} de ${row.total.toLocaleString('es')} computadoras`, true))}
     </>}
+  </>;
+  const flatten = children => Children.toArray(children).flatMap(child => child.type === Fragment ? flatten(child.props.children) : [child]);
+  const cells = flatten(content);
+  const periodTitle = years.length === 1 ? `Año ${when}` : `Período ${when}`;
+  const groups = {
+    resumen: [[periodTitle, 3], ['Hoy', 4]],
+    estado: [['Computadoras hoy', 7], ['Auditoría', 1]],
+    compras: [[periodTitle, 3], ['Mesa · hoy', 2]],
+    bajas: [[periodTitle, 2], ['Hoy', 2]],
+    seguros: [['Seguros · hoy', m.hasInsurance ? 5 : 0], ['Garantías', 1]],
+    personas: [['Hoy', cells.length]], licencias: [['Inventario', 3], ['Ahorro posible', 3]],
+    proyectos: [['Hoy', cells.length]], calidad: [['Hoy', cells.length]],
+  }[tab] || [];
+  let offset = 0;
+  return <div className="hx-kpis">
+    {groups.map(([title, count]) => {
+      const items = cells.slice(offset, offset += count);
+      return items.length > 0 && <section className="hx-kpi-group" key={title} aria-label={title}>
+        <h2>{title}</h2><div className="hx-kpi-cells">{items}</div>
+      </section>;
+    })}
   </div>;
 }

@@ -26,7 +26,7 @@ export default function Consortia({ consortia, groups, items, saving, onSave, on
       <p>Se reconoce si el proyecto contiene cualquiera de las palabras separadas por coma. La primera regla que coincide gana. «Exige Consorcio» pide también esa palabra completa. El destino puede ser el propio consorcio o una empresa del grupo.</p>
     </details>
     <div className="hwc-table-wrap"><table className="hwc-table hwc-cons-table">
-      <thead><tr><th>Nombre corto</th><th>Palabras del proyecto</th><th>Exige Consorcio</th><th>Destino</th><th>Equipos</th><th /></tr></thead>
+      <thead><tr><th scope="col">Nombre corto</th><th scope="col">Palabras del proyecto</th><th scope="col">Exige Consorcio</th><th scope="col">Destino</th><th scope="col">Equipos</th><th scope="col" /></tr></thead>
       <tbody>{rows.map((row, index) => <tr key={row._key}>
         <td><input aria-label={`Consorcio ${index + 1}`} maxLength={60} value={row.shortName} disabled={saving}
           onChange={event => set(index, { shortName: event.target.value,

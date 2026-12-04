@@ -37,7 +37,7 @@ export default function LicensePrices({ prices, skus, onSave, saving, onDirtyCha
     }}>
     <div className="hwc-table-wrap">
       <table className="hwc-table">
-        <thead><tr><th>Licencia</th><th className="num">Asignadas</th><th className="num">USD al mes</th><th className="num">Costo mensual</th></tr></thead>
+        <thead><tr><th scope="col">Licencia</th><th scope="col" className="num">Asignadas</th><th scope="col" className="num">USD al mes</th><th scope="col" className="num">Costo mensual</th></tr></thead>
         <tbody>{rows.map(key => {
           const sku = bySku.get(key);
           return <tr key={key}>

@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { ConfigSkeleton, Icon } from './configKit';
+import { ConfigPanel, ConfigSkeleton, Icon, useDraft } from './configKit';
 import './HardwareConfig.css';
 import { api } from '../../utils/api';
 import EquipmentTypes from './EquipmentTypes';
@@ -26,7 +26,24 @@ const GROUPS = [
     ['cargos', 'Cargos excluidos', 'Fuera del personal objetivo'],
     ['precios', 'Precios de licencias', 'USD por usuario al mes'],
   ]],
+  ['Funciones', [['funciones', 'Funciones opcionales', 'Activar o esconder partes del tablero']]],
 ];
+
+function OptionalFeatures({ features, saving, onSave, onDirtyChange }) {
+  const [draft, setDraft, dirty, discard] = useDraft(features, onDirtyChange);
+  return <ConfigPanel id="funciones" title="Funciones opcionales"
+    description="Partes del tablero que se pueden esconder sin borrar sus datos."
+    dirty={dirty} saving={saving} onSave={() => onSave({ features: draft })} onDiscard={discard}>
+    <div className="hx-feature-row">
+      <div><b id="hx-personal-cards-label">Mis tarjetas en el Resumen</b>
+        <p id="hx-personal-cards-description">Permite guardar vistas de Explorar como tarjetas personales. Al desactivar esta función, las vistas guardadas se conservan.</p></div>
+      <span>{draft.personalCards ? 'Activado' : 'Desactivado'}</span>
+      <button type="button" className="hx-switch" role="switch" aria-checked={draft.personalCards}
+        aria-labelledby="hx-personal-cards-label" aria-describedby="hx-personal-cards-description" disabled={saving}
+        onClick={() => setDraft({ ...draft, personalCards: !draft.personalCards })}><span /></button>
+    </div>
+  </ConfigPanel>;
+}
 
 // Engranaje de Hardware: todo lo que parametriza el tablero, en un solo lugar y solo para quien lo administra.
 export default function HardwareConfig({ ready, loadError, settings, groups, items, people, skus, saving, onSave, onDirtyChange }) {
@@ -78,7 +95,7 @@ export default function HardwareConfig({ ready, loadError, settings, groups, ite
           aria-current={section === key ? 'page' : undefined} onClick={() => go(key)}>
           <Icon name={key} />
           <span className="hwc-nav-text"><b>{label}</b><small>{hint}</small></span>
-          {counts[key] != null && <span className={`hwc-count${key === 'facturas' && counts[key] ? ' is-pending' : ''}`}
+          {counts[key] != null && <span className={`hwc-count${['facturas', 'precios'].includes(key) && counts[key] ? ' is-pending' : ''}`}
             title={key === 'facturas' ? 'Facturas por revisar' : key === 'precios' ? 'Licencias sin precio' : undefined}>
             {counts[key]}
           </span>}
@@ -87,6 +104,7 @@ export default function HardwareConfig({ ready, loadError, settings, groups, ite
     </nav>
     <div className="hwc-main">
       {!ready ? loadError ? <div role="alert" className="hwc-note">{loadError}</div> : <ConfigSkeleton /> : <>
+        {section === 'funciones' && <OptionalFeatures {...common} features={settings.features} onSave={onSave} />}
         {section === 'accesos' && <HardwareAccess {...common} access={access} error={accessError} groups={groups} items={items}
           invoiceCompanies={settings.invoiceCompanies} onSaved={setAccess} />}
         {section === 'facturas' && <InvoiceCompanies {...common} items={board} groups={groups}

@@ -474,3 +474,48 @@
 @media (prefers-reduced-motion: reduce) {
   .hwc-nav-item, .hwc-chip, .hwc-rule, .hwc-savebar { transition: none; }
 }
+
+/* Administración corporativa de Hardware. */
+.hw-page .hwc { grid-template-columns: 260px minmax(0, 1fr); max-width: none; margin-top: 0; }
+.hw-page .hwc-nav { padding: 8px 0; border-radius: var(--hx-radius); background: var(--hx-surface); }
+.hw-page .hwc-nav-group { gap: 0; }
+.hw-page .hwc-nav-group + .hwc-nav-group { border: 0; padding-top: 0; }
+.hw-page .hwc-nav-group h3 { margin: 0; padding: 12px 16px 6px; font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .06em; color: var(--hx-muted); }
+.hw-page .hwc-nav-item { grid-template-columns: minmax(0, 1fr) auto; padding: 9px 16px 9px 13px; border-left: 3px solid transparent; border-radius: 0; }
+.hw-page .hwc-nav-item > .hwc-icon { display: none; }
+.hw-page .hwc-nav-item[aria-current="page"] { background: var(--hx-selected); color: var(--hx-ink); border-left-color: var(--hx-accent); }
+.hw-page .hwc-nav-text small { white-space: normal; font-size: 11px; color: var(--hx-muted); }
+.hw-page .hwc-count.is-pending { background: #fdf2e3; color: #8a4a06; }
+.hw-page .hwc-panel { min-height: 0; border-radius: var(--hx-radius); box-shadow: none; }
+.hw-page .hwc-head { padding: 16px 18px; border-bottom-color: var(--hx-divider); }
+.hw-page .hwc-head h2 { font-size: 17px; }
+.hw-page .hwc-head h2 .hwc-icon { display: none; }
+.hw-page .hwc-head p { font-size: 12px; color: var(--hx-muted); }
+.hw-page .hwc-toolbar { padding: 12px 18px; background: var(--hx-surface); border-bottom-color: var(--hx-divider); }
+.hw-page .hwc-body { padding: 16px 18px; }
+.hw-page .hwc-savebar { min-height: 0; padding: 10px 18px; border-top-color: var(--hx-divider); background: var(--hx-surface); }
+.hw-page .hwc-search, .hw-page .hwc input:not([type="checkbox"]), .hw-page .hwc select { border-color: var(--hx-control); border-radius: var(--hx-control-radius); }
+.hw-page .hwc-table th { background: var(--hx-hover); color: var(--hx-muted); }
+.hw-page .hwc-table td { border-top-color: var(--hx-divider); }
+.hx-feature-row { display: flex; align-items: center; gap: 16px; padding: 0 0 16px; border-bottom: 1px solid var(--hx-divider); font-size: 13px; }
+.hx-feature-row p { margin: 4px 0 0; color: var(--hx-muted); font-size: 12px; }
+.hx-feature-row > span { margin-left: auto; color: var(--hx-muted); font-size: 12px; white-space: nowrap; }
+.hx-switch { display: flex; align-items: center; flex: none; width: 44px; min-height: 26px; padding: 3px; border: 1px solid var(--hx-control); border-radius: 14px; background: var(--hx-muted); cursor: pointer; }
+.hx-switch > span { width: 18px; height: 18px; border-radius: 50%; background: #ffffff; }
+.hx-switch[aria-checked="true"] { background: #192d96; border-color: #192d96; justify-content: flex-end; }
+@media (min-width: 701px) {
+  .hw-page .hwc-nav, .hw-page .hwc-nav-group { flex-direction: column; }
+  .hw-page .hwc-nav-group h3 { display: block; }
+  .hw-page .hwc-nav-text small { display: block; }
+  .hw-page .hwc-nav-item { display: grid; width: 100%; white-space: normal; }
+}
+@media (max-width: 700px) {
+  .hw-page .hwc { grid-template-columns: minmax(0, 1fr); }
+  .hw-page .hwc-nav { position: static; }
+  .hx-feature-row { flex-wrap: wrap; }
+  .hx-feature-row > div { flex-basis: 100%; }
+  .hw-page .hwc-invoices .hwc-table { min-width: 840px; }
+  .hw-page .hwc-invoices thead tr, .hw-page .hwc-invoices tbody tr { display: table-row; }
+  .hw-page .hwc-invoices thead th, .hw-page .hwc-invoices tbody td { display: table-cell; padding: 8px 12px; }
+  .hw-page .hwc-invoices tbody td::before, .hw-page .hwc-invoices th.hwc-check::after { content: none; }
+}

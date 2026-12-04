@@ -17,7 +17,7 @@ export default function LicenseInventory({ scope }) {
     </header>
     {excess > 0 && <p className="hw-license-note">Microsoft reporta {number(excess)} asignaciones por encima de las unidades habilitadas. <Help text="Algunos productos tienen más asignaciones que unidades habilitadas, incluso cero unidades. Revisa esos productos en la suscripción; no se descuentan de las licencias libres de otros productos." /></p>}
     {rows.length ? <div className="hw-scroll"><table className="hw-table hw-license-stock">
-      <thead><tr><th>Licencia</th><th>Compradas</th><th>Asignadas</th><th>Libres</th><th>Ocupación</th></tr></thead>
+      <thead><tr><th scope="col">Licencia</th><th scope="col">Compradas</th><th scope="col">Asignadas</th><th scope="col">Libres</th><th scope="col">Ocupación</th></tr></thead>
       <tbody>{rows.map(row => {
         const rate = row.purchased > 0 && row.assigned !== null ? row.assigned / row.purchased * 100 : null;
         return <tr key={row.sku || row.license}>

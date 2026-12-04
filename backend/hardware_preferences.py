@@ -98,7 +98,11 @@ def validate_settings(data):
         raise ValueError('Precios de licencia inválidos: usa importes USD no negativos')
     group_companies = validate_group_companies(data.get('groupCompanies', DEFAULT_GROUP_COMPANIES))
     company_rules = validate_company_rules(data, group_companies)
+    features = data.get('features', {})
+    if not isinstance(features, dict) or type(features.get('personalCards', False)) is not bool:
+        raise ValueError('Funciones opcionales: Mis tarjetas debe ser una casilla')
     return {'excludedPositions': list(dict.fromkeys(v.strip() for v in values)),
+            'features': {'personalCards': features.get('personalCards', False)},
             'licensePrices': {**LICENSE_PRICES, **prices},
             'groupCompanies': group_companies,
             **company_rules,

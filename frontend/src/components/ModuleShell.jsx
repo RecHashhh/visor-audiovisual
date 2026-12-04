@@ -27,11 +27,11 @@ export default function ModuleShell({ title }) {
   const canConfigure = title === 'Hardware' && !me?.hardwareScope &&
     Boolean(me?.caps?.manageAccess || me?.caps?.hardwareAdmin)
   const configuring = new URLSearchParams(location.search).has('config')
-  const settings = canConfigure ? { href: configuring ? '/hardware' : '/hardware?config', active: configuring } : null
-  return <div className="shell shell-module">
+  const settings = canConfigure ? { href: '/hardware?config', active: configuring } : null
+  return <div className={`shell shell-module${title === 'Hardware' ? ' hx-module' : ''}`}>
     <div className="shell-main">
       <TopBar title={title} settings={settings} mayLeave={mayLeave} />
-      <main className="main"><Outlet context={{ setConfigDirty }} /></main>
+      <main className="main"><Outlet context={{ setConfigDirty, mayLeave }} /></main>
     </div>
   </div>
 }

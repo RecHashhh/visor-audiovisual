@@ -9,15 +9,24 @@ export const number = value => new Intl.NumberFormat('es-CO', {
 export const usd = value => '$' + number(value);
 const MONTHS_SHORT = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
 export const PALETTE = [
-  '#2f6fdb', '#f59e0b', '#10a37f', '#e5484d',
+  '#192d96', '#c26a0e', '#1c6b3a', '#b42318',
   '#8b5cf6', '#64748b', '#ec4899', '#14b8a6',
 ];
 
 // Los segmentos entregan etiqueta, serie y registro para abrir el detalle exacto.
 export default function HardwareChart({
-  data: input, kind = 'horizontal', onSelect, title, unit = 'number', height = 200, max, fit = false,
+  data: input, kind = 'horizontal', onSelect, title, ariaLabel, unit = 'number', height = 200, max, fit = false,
 }) {
-  const data = useMemo(() => kind === 'horizontal' ? input : trimLeadingYears(input), [input, kind]);
+  const [hiddenSeries, setHiddenSeries] = useState(new Set());
+  const data = useMemo(() => {
+    const visible = hiddenSeries.size ? input.map(row => {
+      const entries = Object.entries(row.series || {});
+      if (!entries.length) return row;
+      const shown = entries.filter(([key]) => !hiddenSeries.has(key));
+      return { ...row, series: Object.fromEntries(shown), count: shown.reduce((total, [, value]) => total + value, 0) };
+    }) : input;
+    return kind === 'horizontal' ? visible : trimLeadingYears(visible);
+  }, [input, kind, hiddenSeries]);
   const host = useRef(null);
   const plot = useRef(null);
   // fit: el gráfico toma el alto que le deja su tarjeta (tablero ajustado a la ventana).
@@ -26,7 +35,7 @@ export default function HardwareChart({
   const [width, setWidth] = useState(400);
   const [tip, setTip] = useState(null); // flota sobre el gráfico: no cambia el alto (si lo cambiara, redibuja y tiembla)
   const [theme, setTheme] = useState(0);
-  const series = [...new Set(data.flatMap(row => Object.keys(row.series || {})))];
+  const series = useMemo(() => [...new Set(input.flatMap(row => Object.keys(row.series || {})))], [input]);
 
   useEffect(() => {
     const observer = new ResizeObserver(([entry]) =>
@@ -55,10 +64,11 @@ export default function HardwareChart({
   useEffect(() => {
     const root = d3.select(svg.current);
     root.selectAll('*').remove();
-    root.style('font-family', 'sans-serif');
+    root.style('font-family', 'Manrope, sans-serif');
     setTip(null);
     if (!data.length) return;
     const css = getComputedStyle(host.current);
+    const colors = PALETTE.map((color, index) => index === 0 ? css.getPropertyValue('--hx-accent').trim() || color : color);
     const axisColor = css.getPropertyValue('--text-dim').trim() || '#64748b';
     const format = unit === 'usd' ? usd : number;
     const horizontal = ['horizontal', 'funnel'].includes(kind);
@@ -103,7 +113,7 @@ export default function HardwareChart({
       accessible(root.append('g').selectAll('rect').data(cells).join('rect')
         .attr('x', (_, i) => (i % cols) * size).attr('y', (_, i) => Math.floor(i / cols) * size)
         .attr('width', Math.max(1, size - gap)).attr('height', Math.max(1, size - gap)).attr('rx', size > 8 ? 1.5 : 0)
-        .attr('fill', row => row.color || PALETTE[data.indexOf(row) % PALETTE.length]))
+        .attr('fill', row => row.color || colors[data.indexOf(row) % colors.length]))
         .attr('tabindex', (_, i) => i === 0 ? 0 : -1); // un solo punto de tabulación; la leyenda también es navegable
       const legend = root.append('g').attr('transform', legendWidth ?
         `translate(${gridWidth + 14},${Math.max(0, (fitHeight - data.length * 22) / 2)})` :
@@ -111,7 +121,7 @@ export default function HardwareChart({
       const item = accessible(legend.selectAll('g').data(data).join('g')
         .attr('transform', (_, i) => `translate(0,${i * 22})`).style('cursor', 'pointer'));
       item.append('rect').attr('width', 10).attr('height', 10).attr('y', 3).attr('rx', 2)
-        .attr('fill', (row, i) => row.color || PALETTE[i % PALETTE.length]);
+        .attr('fill', (row, i) => row.color || colors[i % colors.length]);
       item.append('text').attr('x', 16).attr('y', 12).attr('fill', 'currentColor').style('font-size', '11px')
         .text(row => truncateText(fullLabel(row.label), (legendWidth || width) - 70, value => {
           const probe = root.append('text').style('font-size', '11px').text(value);
@@ -220,7 +230,7 @@ export default function HardwareChart({
         const points = data.map(row => ({
           ...row, count: key ? row.series?.[key] || 0 : row.count, seriesName: key,
         }));
-        const color = PALETTE[index % PALETTE.length];
+        const color = colors[(key ? series.indexOf(key) : index) % colors.length];
         g.append('path').datum(points).attr('fill', 'none')
           .attr('stroke', color).attr('stroke-width', 2)
           .attr('d', d3.line().x(row => band(row.label) + band.bandwidth() / 2)
@@ -231,11 +241,11 @@ export default function HardwareChart({
       });
     } else if (grouped && keys.length) {
       const inner = d3.scaleBand().domain(keys).range([0, band.bandwidth()]).padding(.1);
-      keys.forEach((key, index) => {
+      keys.forEach(key => {
         const points = data.map(row => ({
           ...row, count: row.series?.[key] || 0, seriesName: key,
         }));
-        accessible(g.append('g').attr('fill', PALETTE[index % PALETTE.length])
+        accessible(g.append('g').attr('fill', colors[series.indexOf(key) % colors.length])
           .selectAll('rect').data(points).join('rect')
           .attr('x', row => band(row.label) + inner(key))
           .attr('y', row => scale(row.count)).attr('width', inner.bandwidth())
@@ -244,12 +254,12 @@ export default function HardwareChart({
     } else if (keys.length) {
       const layers = d3.stack().keys(keys)
         .value((row, key) => row.series?.[key] || 0)(data);
-      layers.forEach((layer, index) => {
+      layers.forEach(layer => {
         const points = layer.map(point => ({
           ...point.data, lower: point[0], upper: point[1],
           count: point[1] - point[0], seriesName: layer.key,
         }));
-        accessible(g.append('g').attr('fill', PALETTE[index % PALETTE.length])
+        accessible(g.append('g').attr('fill', colors[series.indexOf(layer.key) % colors.length])
           .selectAll('rect').data(points).join('rect')
           .attr('x', row => horizontal ? scale(row.lower) : band(row.label))
           .attr('y', row => horizontal ? band(row.label) : scale(row.upper))
@@ -261,7 +271,7 @@ export default function HardwareChart({
     } else {
       accessible(g.selectAll('rect').data(data).join('rect')
         .attr('fill', (row, index) => row.color ||
-          PALETTE[kind === 'funnel' ? index % PALETTE.length : 0])
+          colors[kind === 'funnel' ? index % colors.length : 0])
         .attr('x', row => horizontal ? 0 : band(row.label))
         .attr('y', row => horizontal ? band(row.label) : scale(row.count))
         .attr('width', row => horizontal ? scale(row.count) : band.bandwidth())
@@ -278,17 +288,24 @@ export default function HardwareChart({
           probe.remove(); return text;
         }).append('title').text(row => format(row.count));
     }
-  }, [data, width, kind, onSelect, theme, target, fit, unit, max]);
+  }, [data, width, kind, onSelect, theme, target, fit, unit, max, series]);
 
   return <div ref={host} className={`hw-chart${fit ? ' hw-chart-fit' : ''}`}>
     {title && <h3>{title}</h3>}
+    <span className="hx-sr-only" role="img" aria-label={`${ariaLabel || title || 'Gráfico de hardware'}: ${data.map(row => `${row.label}: ${unit === 'usd' ? usd(row.count) : number(row.count)}`).join('; ')}`} />
     <div ref={plot} className="hw-chart-plot">
-      <svg ref={svg} height={target} role="group" aria-label={title || 'Gráfico de hardware'} />
+      <svg ref={svg} height={target} role="group" aria-label={ariaLabel || title || 'Gráfico de hardware'} />
     </div>
     {!data.length && <p className="hw-empty">Sin datos</p>}
     {series.length > 1 && <div className="hw-legend">
-      {series.map((key, index) => <span key={key} title={key}
-        style={{ '--hw-series': PALETTE[index % PALETTE.length] }}>{key === 'LAPTOP' ? 'Laptops' : typeLabel(key)}</span>)}
+      {series.map((key, index) => <button type="button" key={key} title={key} className="hx-legend-toggle"
+        aria-pressed={!hiddenSeries.has(key)} onClick={() => setHiddenSeries(previous => {
+          const next = new Set(previous);
+          if (next.has(key)) next.delete(key); else next.add(key);
+          return next;
+        })} style={{ '--hw-series': index === 0 ? 'var(--hx-accent, #192d96)' : PALETTE[index % PALETTE.length] }}>
+        <span>{key === 'LAPTOP' ? 'Laptops' : typeLabel(key)}</span>
+      </button>)}
     </div>}
     <div className={`hw-tooltip${tip ? ' hw-tooltip-on' : ''}${tip?.flip ? ' hw-tooltip-flip' : ''}`} role="status"
       style={tip ? { left: tip.x, top: tip.y } : undefined}>{tip?.text}</div>

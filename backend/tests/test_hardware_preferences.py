@@ -21,14 +21,25 @@ class PreferencesValidationTests(unittest.TestCase):
         self.assertEqual(DEFAULT_EXCLUDED_POSITIONS, [
             'CHOFER', 'LIMPIEZA', 'SERVICIOS GENERALES', 'CONSERJE', 'GUARDIA', 'MENSAJERO',
         ])
-        self.assertEqual(validate_settings({'excludedPositions': [], 'licensePrices': LICENSE_PRICES, 'groupCompanies': DEFAULT_GROUP_COMPANIES, 'invoiceCompanies': [], 'equipmentTypes': ['LAPTOP', 'CPU', 'MONITOR', 'CELULAR'], 'consortia': DEFAULT_CONSORTIA, 'companyAliases': DEFAULT_COMPANY_ALIASES, 'equipmentCompanies': []}), {'excludedPositions': [], 'licensePrices': LICENSE_PRICES, 'groupCompanies': DEFAULT_GROUP_COMPANIES, 'invoiceCompanies': [], 'equipmentTypes': ['LAPTOP', 'CPU', 'MONITOR', 'CELULAR'], 'consortia': DEFAULT_CONSORTIA, 'companyAliases': DEFAULT_COMPANY_ALIASES, 'equipmentCompanies': []})
+        self.assertEqual(validate_settings({'excludedPositions': [], 'licensePrices': LICENSE_PRICES, 'groupCompanies': DEFAULT_GROUP_COMPANIES, 'invoiceCompanies': [], 'equipmentTypes': ['LAPTOP', 'CPU', 'MONITOR', 'CELULAR'], 'consortia': DEFAULT_CONSORTIA, 'companyAliases': DEFAULT_COMPANY_ALIASES, 'equipmentCompanies': [], 'features': {'personalCards': False}}), {'excludedPositions': [], 'licensePrices': LICENSE_PRICES, 'groupCompanies': DEFAULT_GROUP_COMPANIES, 'invoiceCompanies': [], 'equipmentTypes': ['LAPTOP', 'CPU', 'MONITOR', 'CELULAR'], 'consortia': DEFAULT_CONSORTIA, 'companyAliases': DEFAULT_COMPANY_ALIASES, 'equipmentCompanies': [], 'features': {'personalCards': False}})
         self.assertEqual(validate_settings({'excludedPositions': [' Técnico ', 'Técnico']}),
-                         {'excludedPositions': ['Técnico'], 'licensePrices': LICENSE_PRICES, 'groupCompanies': DEFAULT_GROUP_COMPANIES, 'invoiceCompanies': [], 'equipmentTypes': ['LAPTOP', 'CPU', 'MONITOR', 'CELULAR'], 'consortia': DEFAULT_CONSORTIA, 'companyAliases': DEFAULT_COMPANY_ALIASES, 'equipmentCompanies': []})
+                         {'excludedPositions': ['Técnico'], 'licensePrices': LICENSE_PRICES, 'groupCompanies': DEFAULT_GROUP_COMPANIES, 'invoiceCompanies': [], 'equipmentTypes': ['LAPTOP', 'CPU', 'MONITOR', 'CELULAR'], 'consortia': DEFAULT_CONSORTIA, 'companyAliases': DEFAULT_COMPANY_ALIASES, 'equipmentCompanies': [], 'features': {'personalCards': False}})
         for data in [None, {}, {'excludedPositions': 'CHOFER'},
                      {'excludedPositions': [None]}, {'excludedPositions': ['']},
                      {'excludedPositions': ['x' * 121]}, {'excludedPositions': ['x'] * 101}]:
             with self.subTest(data=data), self.assertRaises(ValueError):
                 validate_settings(data)
+
+    def test_personal_cards_default_normalization_and_validation(self):
+        self.assertEqual(validate_settings({'excludedPositions': []})['features'], {'personalCards': False})
+        for enabled in [True, False]:
+            payload = {'excludedPositions': [], 'features': {'personalCards': enabled, 'unknown': True}}
+            self.assertEqual(validate_settings(payload)['features'], {'personalCards': enabled})
+            self.assertIn('unknown', payload['features'])
+        self.assertEqual(validate_settings({'excludedPositions': [], 'features': {}})['features'], {'personalCards': False})
+        for features in [None, [], 'true', {'personalCards': 'false'}, {'personalCards': 1}, {'personalCards': None}]:
+            with self.subTest(features=features), self.assertRaises(ValueError):
+                validate_settings({'excludedPositions': [], 'features': features})
 
     def test_group_companies_defaults_editing_and_validation(self):
         self.assertEqual(validate_settings({'excludedPositions': []})['groupCompanies'], DEFAULT_GROUP_COMPANIES)
@@ -90,7 +101,21 @@ class PreferencesEndpointsTests(unittest.TestCase):
         with patch.object(app, 'require_perms', return_value=({'caps': {'hardwareAdmin': True}}, None)), \
                 patch.object(app, 'load_json_blob', return_value={'excludedPositions': [], 'licensePrices': LICENSE_PRICES, 'groupCompanies': DEFAULT_GROUP_COMPANIES}):
             self.assertEqual(json.loads(self.call(app.hardware_settings, self.request()).get_body()),
-                             {'excludedPositions': [], 'licensePrices': LICENSE_PRICES, 'groupCompanies': DEFAULT_GROUP_COMPANIES, 'invoiceCompanies': [], 'equipmentTypes': ['LAPTOP', 'CPU', 'MONITOR', 'CELULAR'], 'consortia': DEFAULT_CONSORTIA, 'companyAliases': DEFAULT_COMPANY_ALIASES, 'equipmentCompanies': []})
+                             {'excludedPositions': [], 'licensePrices': LICENSE_PRICES, 'groupCompanies': DEFAULT_GROUP_COMPANIES, 'invoiceCompanies': [], 'equipmentTypes': ['LAPTOP', 'CPU', 'MONITOR', 'CELULAR'], 'consortia': DEFAULT_CONSORTIA, 'companyAliases': DEFAULT_COMPANY_ALIASES, 'equipmentCompanies': [], 'features': {'personalCards': False}})
+
+    def test_feature_persists_in_settings_and_other_patches_keep_it(self):
+        import function_app as app
+        previous = {'excludedPositions': [], 'features': {'personalCards': True}}
+        def update(path, merge):
+            self.assertTrue(path.endswith('/hardware/settings.json'))
+            return merge(previous)
+        with patch.object(app, 'require_perms', return_value=({'caps': {'hardwareAdmin': True}}, None)), \
+                patch.object(app, 'update_json_blob', side_effect=update):
+            response = self.call(app.hardware_settings, self.request('POST', {'excludedPositions': ['PRUEBA']}))
+            self.assertEqual(response.status_code, 200)
+            self.assertEqual(json.loads(response.get_body())['features'], {'personalCards': True})
+            response = self.call(app.hardware_settings, self.request('POST', {'excludedPositions': [], 'features': {'personalCards': False}}))
+            self.assertEqual(json.loads(response.get_body())['features'], {'personalCards': False})
 
     def test_write_uses_optimistic_update_and_safe_user_key(self):
         import function_app as app

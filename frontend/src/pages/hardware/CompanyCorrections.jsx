@@ -44,7 +44,7 @@ export default function CompanyCorrections({ settings, groups, items, saving, on
       <button type="button" className="btn" disabled={saving || aliases.length >= 2000 || !companyKey(text) || aliases.some(row => companyKey(row.text).replaceAll(' ', '') === companyKey(text).replaceAll(' ', ''))}
         onClick={() => { setAliases([...aliases, { text: text.trim(), ruc: aliasTarget }]); setText(''); }}>Agregar equivalencia</button>
     </div>
-    <div className="hwc-table-wrap"><table className="hwc-table hwc-fix-table"><thead><tr><th>Texto de origen</th><th>Destino</th><th /></tr></thead>
+    <div className="hwc-table-wrap"><table className="hwc-table hwc-fix-table"><thead><tr><th scope="col">Texto de origen</th><th scope="col">Destino</th><th scope="col" /></tr></thead>
       <tbody>{aliases.map((row, index) => <tr key={row.text}><td>{row.text}</td><td>
         <SearchSelect aria-label={`Destino de ${row.text}`} options={aliasOptions} value={row.ruc} disabled={saving}
           onChange={ruc => setAliases(aliases.map((r, i) => i === index ? { ...r, ruc } : r))} /></td><td>
@@ -61,7 +61,7 @@ export default function CompanyCorrections({ settings, groups, items, saving, on
     </div>
     {duplicates && <p role="alert" className="hwc-field-error">Hay códigos o series repetidos en las correcciones.</p>}
     <input className="hwc-search" type="search" aria-label="Buscar corrección por equipo" placeholder="Buscar código, serie o motivo" value={query} onChange={e => setQuery(e.target.value)} />
-    <div className="hwc-table-wrap"><table className="hwc-table hwc-fix-table"><thead><tr><th>Códigos o series</th><th>Empresa</th><th>Motivo</th><th>Sin equipo</th><th /></tr></thead>
+    <div className="hwc-table-wrap"><table className="hwc-table hwc-fix-table"><thead><tr><th scope="col">Códigos o series</th><th scope="col">Empresa</th><th scope="col">Motivo</th><th scope="col">Sin equipo</th><th scope="col" /></tr></thead>
       <tbody>{equipment.map((row, index) => ({ row, index })).filter(({ row }) => companyKey(`${row.codes.join(' ')} ${row.reason} ${groups.find(g => g.ruc === row.ruc)?.shortName || ''}`).includes(companyKey(query)))
         .map(({ row, index }) => <tr key={index}><td className="hwc-fix-codes">{row.codes.join(', ')}</td><td>{groups.find(g => g.ruc === row.ruc)?.shortName || row.ruc}</td>
           <td>{row.reason}</td><td className="num">{row.codes.filter(code => !known.has(companyKey(code))).length}</td><td>

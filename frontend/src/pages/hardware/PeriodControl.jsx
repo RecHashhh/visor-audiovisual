@@ -13,12 +13,9 @@ export default function PeriodControl({ period, years, onChange, today }) {
       <SearchSelect aria-label={label} value={period[key]}
         onChange={value => value === 'todos' ? update(all) : update({ [key]: value })}
         options={[...(key === 'year' && options.length > 1 ? [{ value: 'todos', label: 'Todos los años' }] : []),
-          ...options.map(year => ({ value: year, label: String(year) }))]} />
+          ...options.map(year => ({ value: year, label: String(year) === String(today.getFullYear()) ? `${year} en curso (hasta ${String(today.getDate()).padStart(2, '0')}/${String(today.getMonth() + 1).padStart(2, '0')})` : String(year) }))]} />
     </label>
   );
-  const current = String(today.getFullYear());
-  const day = `${String(today.getDate()).padStart(2, '0')}/${
-    String(today.getMonth() + 1).padStart(2, '0')}`;
   return <div className="hw-period hw-toolbar">
     <div className="segmented" role="tablist" aria-label="Modo de período">
       {[['anio', 'Año'], ['comparar', 'Comparar'], ['rango', 'Rango']].map(([key, label]) => (
@@ -44,9 +41,6 @@ export default function PeriodControl({ period, years, onChange, today }) {
         onChange={event => update({ months: event.target.checked })} />
       Detalle por meses
     </label>}
-    <small>Años completos</small>
-    {periodYears(period).includes(current) && (
-      <small>{current} en curso (hasta {day})</small>
-    )}
+
   </div>;
 }

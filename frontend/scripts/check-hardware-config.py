@@ -63,7 +63,7 @@ def run(browser, mode='ok'):
             'me': {'allowed': True, 'isAdmin': True, 'caps': {'hardware': True, 'hardwareAdmin': True},
                    'sections': '*', 'groups': []},
             'hardware': SNAPSHOT, 'hardware/settings': settings,
-            'hardware/views': {'views': []}, 'hardware/access': access,
+            'hardware/views': {'views': [{'id': 'guardada', 'name': 'Vista conservada', 'measure': 'equipment', 'dimension': 'type', 'split': '', 'kind': 'bars', 'top': 10}]}, 'hardware/access': access,
         }
         route.fulfill(json=responses.get(path, {}))
 
@@ -127,7 +127,7 @@ with sync_playwright() as p:
     page.get_by_role('searchbox', name='Buscar en Empresas de la regla 1').fill('consulta temporal')
     page.get_by_role('button', name='Agregar regla', exact=True).click()
     expect(page.get_by_role('combobox', name='Empresas de la regla 1', exact=True)).to_contain_text('Ninguna empresa')
-    expect(page.get_by_role('combobox', name='Empresas de la regla 2', exact=True)).to_contain_text('1 seleccionados')
+    expect(page.get_by_role('combobox', name='Empresas de la regla 2', exact=True)).to_contain_text('1 seleccionado')
     page.get_by_role('button', name='Descartar', exact=True).click()
     section(page, 'Empresas del grupo')
     name.fill('Empresa editada')
@@ -138,7 +138,7 @@ with sync_playwright() as p:
         dialog.dismiss()
 
     page.on('dialog', dismiss)
-    for link in [page.get_by_role('link', name='Volver al tablero'), page.get_by_role('link', name='Módulos')]:
+    for link in [page.get_by_role('link', name='Volver al tablero'), page.get_by_role('link', name='Volver al Hub')]:
         link.click()
         expect(name).to_have_value('Empresa editada')
         assert 'config' in page.url
@@ -178,6 +178,74 @@ with sync_playwright() as p:
     assert not errors, errors
     context.close()
     print('PASS: cancelar Atrás y salir después de descartar')
+
+    context, page, errors, writes = run(browser)
+    section(page, 'Funciones opcionales')
+    switch = page.get_by_role('switch', name='Mis tarjetas en el Resumen')
+    expect(switch).to_have_attribute('aria-checked', 'false')
+    switch.click()
+    page.get_by_role('button', name='Descartar', exact=True).click()
+    expect(switch).to_have_attribute('aria-checked', 'false')
+    switch.click()
+    page.get_by_role('button', name='Guardar cambios', exact=True).click()
+    clean(page)
+    page.get_by_role('link', name='Volver al tablero').click()
+    expect(page.get_by_role('heading', name='Mis tarjetas', exact=True)).to_be_visible()
+    page.get_by_role('tab', name='Explorar', exact=True).click()
+    expect(page.get_by_role('button', name='Agregar al resumen')).to_be_visible()
+    page.get_by_role('link', name='Configuración', exact=True).click()
+    section(page, 'Funciones opcionales')
+    page.get_by_role('switch', name='Mis tarjetas en el Resumen').click()
+    page.get_by_role('button', name='Guardar cambios', exact=True).click()
+    clean(page)
+    page.get_by_role('link', name='Volver al tablero').click()
+    expect(page.get_by_role('heading', name='Mis tarjetas', exact=True)).to_have_count(0)
+    page.get_by_role('tab', name='Explorar', exact=True).click()
+    expect(page.get_by_role('button', name='Agregar al resumen')).to_have_count(0)
+    assert not any(path == 'hardware/views' for path, _ in writes), writes
+    # Tabla de Explorar: selección, columnas, búsqueda y archivo real de Excel.
+    table_panel = page.locator('.hx-explorer-grid .hw-table-section')
+    table_panel.get_by_role('checkbox', name='Seleccionar las filas de esta página').check()
+    expect(table_panel.get_by_role('status')).to_contain_text('1 filas seleccionadas')
+    table_panel.get_by_text('Columnas', exact=True).click()
+    table_panel.get_by_role('checkbox', name='Total', exact=True).uncheck()
+    expect(table_panel.get_by_role('columnheader', name='Total', exact=True)).to_have_count(0)
+    table_panel.get_by_role('checkbox', name='Total', exact=True).check()
+    table_panel.get_by_text('Columnas', exact=True).click()
+    table_panel.get_by_role('textbox', name='Buscar en Datos del gráfico').fill('sin coincidencias')
+    expect(table_panel.get_by_text('Sin registros', exact=True)).to_be_visible()
+    table_panel.get_by_role('textbox', name='Buscar en Datos del gráfico').fill('')
+    with page.expect_download() as pending_download:
+        table_panel.get_by_role('button', name='Exportar Excel', exact=True).click()
+    import xml.etree.ElementTree as ET
+    xml = ET.parse(pending_download.value.path())
+    assert xml.getroot().tag.endswith('Workbook')
+    assert any(node.text == 'LAPTOP' for node in xml.iter())
+    for width in [1366, 390]:
+        page.set_viewport_size({'width': width, 'height': 900})
+        for label in ['Resumen', 'Estado de equipos', 'Compras', 'Bajas y vida útil', 'Seguros y garantías', 'Personas', 'Licencias', 'Proyectos', 'Calidad de datos', 'Explorar', 'Cierre mensual']:
+            page.get_by_role('tab', name=label, exact=True).click()
+            page.screenshot(path=str(OUT / f'redesign-{width}-{label.split()[0]}.png'))
+            assert page.evaluate('document.documentElement.scrollWidth <= innerWidth + 1'), (width, label)
+            assert page.locator('th:not([scope])').count() == 0
+            if width == 1366:
+                assert page.locator('.hx-kpi').evaluate_all('els => els.every(el => el.scrollWidth <= el.clientWidth)'), label
+    page.set_viewport_size({'width': 1366, 'height': 900})
+    page.get_by_role('tab', name='Resumen', exact=True).click()
+    assert page.locator('.hx-kpi').count() == 7
+    assert page.locator('.hx-kpi').evaluate_all("els => els.every(el => el.scrollWidth <= el.clientWidth)")
+    legend = page.locator('.hx-legend-toggle').first
+    expect(legend).to_have_attribute('aria-pressed', 'true')
+    legend.click()
+    expect(legend).to_have_attribute('aria-pressed', 'false')
+    legend.click()
+    expect(legend).to_have_attribute('aria-pressed', 'true')
+    page.locator('.topbar button[aria-label="Cambiar a tema oscuro"]').click()
+    page.wait_for_timeout(200)
+    page.screenshot(path=str(OUT / 'redesign-dark.png'))
+    assert not errors, errors
+    context.close()
+    print('PASS: funciones opcionales, descarte, persistencia, tarjetas conservadas, 22 vistas sin desborde y tema oscuro')
 
     for mode in ['access-error', 'settings-error', 'views-error', 'photo-error', 'save-error']:
         context, page, errors, writes = run(browser, mode)

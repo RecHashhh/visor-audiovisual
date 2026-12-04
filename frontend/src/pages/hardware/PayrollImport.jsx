@@ -102,9 +102,9 @@ export default function PayrollImport({ groups, onClose, onSaved }) {
           <label>Última fila <input type="number" min={sheet.firstRow} max={sheet.totalRows} placeholder={String(sheet.totalRows)} value={sheet.lastRow} disabled={busy} onChange={event => patch({ lastRow: event.target.value })} /></label>
           <Help text="Haz clic en el número de una fila para usarla como encabezado. Columnas: índices desde A. Deja el fin vacío para leer hasta el final." />
         </div>
-        <div className="hw-nom-grid"><table><thead><tr><th>Fila</th>{Array.from({ length: sheet.totalColumns }, (_, col) => <th key={col}>{columnLetter(col)}</th>)}</tr></thead>
+        <div className="hw-nom-grid"><table><thead><tr><th scope="col">Fila</th>{Array.from({ length: sheet.totalColumns }, (_, col) => <th scope="col" key={col}>{columnLetter(col)}</th>)}</tr></thead>
           <tbody>{sheet.rows.map((row, i) => <tr key={i} className={sheet.headerRow === i + 1 ? 'hw-nom-header' : ''}>
-            <th><button type="button" disabled={busy} onClick={() => header(i + 1)} aria-label={`Usar fila ${i + 1} como encabezado`}>{i + 1}</button></th>
+            <th scope="col"><button type="button" disabled={busy} onClick={() => header(i + 1)} aria-label={`Usar fila ${i + 1} como encabezado`}>{i + 1}</button></th>
             {Array.from({ length: sheet.totalColumns }, (_, col) => <td key={col} title={row[col] || ''}>{row[col]}</td>)}</tr>)}</tbody></table></div>
         <div className="hw-nom-mapping">{PAYROLL_FIELDS.map(([field, label]) => <label key={field} title={sheet.columns[field] === undefined ? 'Sin asignar' : `${columnLetter(sheet.columns[field])} · ${sheet.rows[sheet.headerRow - 1]?.[sheet.columns[field]] || 'Sin título'}`}><span>{label}</span>
           <SearchSelect aria-label={`Columna de ${label}`} value={String(sheet.columns[field] ?? '')} disabled={busy}
@@ -118,7 +118,7 @@ export default function PayrollImport({ groups, onClose, onSaved }) {
         <div className="hw-nom-stats">{[['validPeople', 'Personas válidas'], ['rowsRead', 'Filas leídas'], ['duplicates', 'Duplicadas'], ['withoutPosition', 'Sin cargo'], ['withoutName', 'Sin nombre'], ['pastExit', 'Salidas pasadas']].map(([key, label]) => <div key={key}><strong>{preview.stats[key]}</strong><span>{label}</span></div>)}</div>
         <details><summary>Cédulas inválidas ({preview.stats.invalidCedulas.length})</summary><div className="hw-nom-invalid">{preview.stats.invalidCedulas.map((item, i) => <p key={i} title={item.value}>{item.sheet} · fila {item.row}: {item.value || 'Vacío'}</p>)}</div></details>
         <h3>Primeras 10 personas <Help text="Las cédulas duplicadas conservan la última fila. Las personas con salida anterior a hoy quedan fuera. Los pasaportes se marcan como otro documento." /></h3>
-        <div className="hw-nom-grid hw-nom-sample"><table><thead><tr>{['Documento', 'Nombre', 'Cargo', 'Área', 'Proyecto', 'Empresa'].map(label => <th key={label}>{label}</th>)}</tr></thead><tbody>{preview.sample.map(person => <tr key={person.cedula}>{[person.cedula + (person.documentType ? ' (otro documento)' : ''), person.name, person.position, person.area, person.project.name, person.company].map((value, i) => <td key={i} title={value}>{value || '—'}</td>)}</tr>)}</tbody></table></div>
+        <div className="hw-nom-grid hw-nom-sample"><table><thead><tr>{['Documento', 'Nombre', 'Cargo', 'Área', 'Proyecto', 'Empresa'].map(label => <th scope="col" key={label}>{label}</th>)}</tr></thead><tbody>{preview.sample.map(person => <tr key={person.cedula}>{[person.cedula + (person.documentType ? ' (otro documento)' : ''), person.name, person.position, person.area, person.project.name, person.company].map((value, i) => <td key={i} title={value}>{value || '—'}</td>)}</tr>)}</tbody></table></div>
       </>}
     </div>
   </Modal>;

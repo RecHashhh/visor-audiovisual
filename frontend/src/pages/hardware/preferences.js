@@ -4,6 +4,7 @@ import { DEFAULT_PRICES } from './licensePrices.js';
 
 export function hardwareSettings(value) {
   return {
+    features: { personalCards: value?.features?.personalCards === true },
     excludedPositions: value?.excludedPositions ?? DEFAULT_EXCLUDED,
     groupCompanies: value?.groupCompanies ?? DEFAULT_GROUP_COMPANIES,
     licensePrices: { ...DEFAULT_PRICES, ...value?.licensePrices },

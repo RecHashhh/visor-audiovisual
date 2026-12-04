@@ -35,8 +35,9 @@ export default function FixedCard({ config: original, data, period, onDrill, fit
         className={unit === key ? 'active' : ''} onClick={() => setUnit(key)}>{label}</button>
     ))}
   </div>;
-  return <Card title={title} onDetail={() => onDrill(config)} actions={units} wide={config.wide}>
-    <HardwareChart height={160} data={chart} fit={fit}
+  return <Card title={title} unit={investment ? undefined : config.unit === 'usd' || config.measure === 'value' ? 'USD' : config.unit === 'percent' ? '%' : 'Unidades'}
+    onDetail={() => onDrill(config)} actions={units} wide={config.wide}>
+    <HardwareChart height={160} ariaLabel={title} data={chart} fit={fit}
       kind={investment && period.mode === 'comparar' && config.dimension !== 'year' ?
         'grouped' : config.kind}
       unit={config.unit || (config.measure === 'value' ? 'usd' : 'number')} max={config.max}

@@ -13,7 +13,7 @@ import { typeLabel } from './hardware/v3Metrics';
 import LicenseInventory from './hardware/LicenseInventory.jsx';
 import Closure from './hardware/Closure.jsx';
 import { useEffect, useRef, useState } from 'react';
-import { useLocation, useOutletContext } from 'react-router-dom';
+import { Link, useLocation, useOutletContext } from 'react-router-dom';
 import { api } from '../utils/api';
 import Help from '../components/Help';
 import PeriodControl from './hardware/PeriodControl';
@@ -47,7 +47,7 @@ function initialPeriod(snapshot) {
 
 export default function HardwarePage() {
   const { me } = useAuthz();
-  const { setConfigDirty } = useOutletContext();
+  const { setConfigDirty, mayLeave } = useOutletContext();
   const [snapshot, setSnapshot] = useState(null);
   const [busy, setBusy] = useState(true);
   const [error, setError] = useState('');
@@ -71,6 +71,12 @@ export default function HardwarePage() {
   const [saving, setSaving] = useState(false);
   const [explorer, setExplorer] = useState(INITIAL_VIEW);
   const [payrollOpen, setPayrollOpen] = useState(false);
+  const [viewportWidth, setViewportWidth] = useState(window.innerWidth);
+  useEffect(() => {
+    const resize = () => setViewportWidth(window.innerWidth);
+    window.addEventListener('resize', resize);
+    return () => window.removeEventListener('resize', resize);
+  }, []);
   const viewMode = modes[tab] || 'charts';
   // Acceso por empresa o proyecto: el servidor ya entrega solo sus equipos; aquí se acotan pestañas y acciones.
   const scope = me?.hardwareScope || null;
@@ -273,13 +279,13 @@ export default function HardwarePage() {
 
   // Tablero ajustado a la ventana: las tarjetas reparten el alto libre, sin scroll ni hueco abajo.
   const cardsRef = useRef(null);
-  const cardCols = window.innerWidth <= 700 ? 1 : window.innerWidth <= 1200 ? 2 : 3;
+  const cardCols = viewportWidth <= 700 ? 1 : viewportWidth <= 1200 ? 2 : 3;
   const visibleCards = (model.cards[tab] || []).filter(config => hasChartData(config, data, period));
   const cardCount = visibleCards.reduce((cells, config) => cells + (config.wide && cardCols > 1 ? 2 : 1), 0);
   const cardRows = Math.max(1, Math.ceil(cardCount / cardCols));
   const fitCards = !!snapshot && tab !== 'explorar' && !configMode && (tab === 'resumen' || viewMode === 'charts') &&
-    cardCols > 1 && !(tab === 'resumen' && views.length);
-  const cardsHeight = useFit(cardsRef, fitCards, cardRows * 200 + (cardRows - 1) * 12,
+    cardCols > 1 && !(tab === 'resumen' && companyRules.features.personalCards && views.length);
+  const cardsHeight = useFit(cardsRef, fitCards, cardRows * 200 + (cardRows - 1) * 20,
     [tab, viewMode, cardCount, cardCols, company, type, period, filter, busy]);
 
   // Enlace desde la Mesa: todos los tipos, sin el recorte LAPTOP/CPU/MONITOR del tablero.
@@ -300,19 +306,44 @@ export default function HardwarePage() {
     </div>;
   }
 
-  return <div className="hw-page">
-    <div className="hw-toolbar">
-      <h1>Hardware</h1>
-      {snapshot && <span className="hw-date">Foto al {dateLabel(snapshot.generatedAt)}</span>}
-      {!scope && <>
-        <button type="button" className="btn" disabled={busy} onClick={() => update()}>
-          {busy ? 'Actualizando…' : 'Actualizar ahora'}
-        </button>
-        <button type="button" className="btn" disabled={busy} onClick={() => setPayrollOpen(true)}>
-          Cargar nómina
-        </button>
+  return <div className="hw-page hx-page">
+    <header className="hx-page-header">
+      <div className="hx-heading-row">
+        <div>
+          {configMode && <Link className="hx-back-board" to="/hardware"
+            onClick={event => { if (!event.defaultPrevented && !mayLeave()) event.preventDefault(); }}>‹ Volver al tablero</Link>}
+          <h1>{configMode ? 'Administración' : tabs.find(([key]) => key === tab)?.[1] || 'Hardware'}</h1>
+          <p>{configMode ? 'Reglas que usa el tablero de Hardware · solo administradores' :
+            snapshot ? `Foto al ${dateLabel(snapshot.generatedAt)}` : 'Cargando la foto de Hardware…'}</p>
+        </div>
+        <div className="hx-page-actions">
+      {!configMode && !['resumen', 'explorar', 'cierre'].includes(tab) && <div className="hx-view-controls">
+        <div className="segmented" role="tablist" aria-label="Vista de sección">
+          {[['charts', 'Gráficos'], ['tables', 'Tablas']].map(([key, label]) => (
+            <button key={key} type="button" role="tab" aria-selected={viewMode === key}
+              className={`segmented-btn ${viewMode === key ? 'active' : ''}`}
+              onClick={() => setModes(previous => ({ ...previous, [tab]: key }))}>
+              {label}
+            </button>
+          ))}
+        </div>
+      </div>}
+          {!scope && !configMode && <>
+            <button type="button" className="btn" disabled={busy} onClick={() => setPayrollOpen(true)}>Cargar nómina</button>
+            <button type="button" className="btn hx-primary" disabled={busy} onClick={() => update()}>
+              {busy ? 'Actualizando…' : 'Actualizar ahora'}
+            </button>
+          </>}
+        </div>
+      </div>
+      {!configMode && <>
+      <nav className="segmented hw-tabs" role="tablist" aria-label="Secciones de Hardware">
+        {tabs.map(([key, label]) => <button key={key} type="button" role="tab" aria-selected={tab === key}
+          className={`segmented-btn ${tab === key ? 'active' : ''}`}
+          onClick={() => { setTab(key); setFilter(null); }}>{label}</button>)}
+      </nav>
       </>}
-    </div>
+    </header>
     {payrollOpen && <PayrollImport groups={groups} onClose={() => setPayrollOpen(false)} onSaved={next => {
       setSnapshot(next); if (!snapshot) setPeriod(initialPeriod(next));
     }} />}
@@ -329,46 +360,19 @@ export default function HardwarePage() {
             periodYears(period).includes(dateParts(item.purchaseDate)?.year))}
             onChange={value => { setCompany(value); setFilter(null); }} />
         </label>}
-        <label>
-          Tipo
-          <SearchSelect aria-label="Tipo de equipo" value={type} onChange={value => { setType(value); setFilter(null); }}
-            options={[{ value: '', label: 'Todos' }, ...equipmentTypes
-              .map(value => ({ value, label: typeLabel(value) }))]} />
-        </label>
         <PeriodControl period={period} years={availableYears(snapshot)} today={today}
           onChange={next => {
             setPeriod(next.mode === 'rango' && next.from > next.to ?
               { ...next, from: next.to, to: next.from } : next);
             setFilter(null);
           }} />
-      </div>
-      <nav className="segmented hw-tabs" role="tablist" aria-label="Secciones de Hardware">
-        {tabs.map(([key, label]) => <button key={key} type="button" role="tab" aria-selected={tab === key}
-          className={`segmented-btn ${tab === key ? 'active' : ''}`}
-          onClick={() => { setTab(key); setFilter(null); }}>{label}</button>)}
-      </nav>
-      {!areaStatus(snapshot).available && <div className="alert">
-        Actualiza la nómina para calcular áreas y cobertura de personas.
-      </div>}
-      {!licenseScope.accountsAvailable && tab === 'licencias' && <div className="hw-license-status" role="status">
-        Inventario disponible. Actualiza para consultar quién tiene cada licencia y su último ingreso.
-        <button type="button" className="hw-card-link" disabled={busy} onClick={() => update()}>Actualizar datos</button>
-      </div>}
-      {!['resumen', 'explorar', 'cierre'].includes(tab) && <div className="hw-toolbar hw-view-controls">
-        <div className="segmented" aria-label="Vista de sección">
-          {[['charts', 'Gráficos'], ['tables', 'Tablas']].map(([key, label]) => (
-            <button key={key} type="button" role="tab" aria-selected={viewMode === key}
-              className={`segmented-btn ${viewMode === key ? 'active' : ''}`}
-              onClick={() => setModes(previous => ({ ...previous, [tab]: key }))}>
-              {label}
-            </button>
-          ))}
-        </div>
-        {tab === 'personas' && <Help text={
-          'Cada persona cuenta en el primer requisito que le falta: computadora, correo, cuenta activa y licencia.'
-        } />}
-      </div>}
-      {tab === 'licencias' && <div className="hw-toolbar">
+        <label>
+          Tipo
+          <SearchSelect aria-label="Tipo de equipo" value={type} onChange={value => { setType(value); setFilter(null); }}
+            options={[{ value: '', label: 'Todos' }, ...equipmentTypes
+              .map(value => ({ value, label: typeLabel(value) }))]} />
+        </label>
+      {tab === 'licencias' && <>
         <label>País
           <SearchSelect aria-label="País de licencias" value={licenseCountry}
             disabled={!licenseScope.accountsAvailable}
@@ -380,21 +384,34 @@ export default function HardwarePage() {
           <SearchSelect aria-label="Inactividad desde" value={threshold} onChange={value => { setThreshold(value); setFilter(null); }}
             options={[30, 60, 90, 180].map(value => ({ value, label: `${value} días` }))} />
         </label>
-        <Help text="Asignada significa vinculada a una cuenta; no confirma el uso de cada aplicación. La actividad corresponde al último ingreso de la cuenta. El ahorro estimado no duplica alertas y conserva la suite de mayor precio." />
-        {!licenseScope.inventoryGlobal && <small>Compradas y libres solo en inventario global: país Todos, sin filtros de empresa ni tipo.</small>}
-        {snapshot.sources?.graph?.signInError && <span role="status">{snapshot.sources.graph.signInError}</span>}
-      </div>}
+
+      </>}
       {filter && <button type="button" className="filter-chip" onClick={() => setFilter(null)}>
         Filtro: {filter.label} ×
       </button>}
+        <Help asButton text={[
+          'Clic en una barra o en un KPI para abrir su tabla. Enfoca un KPI para consultar su contexto.',
+          tab === 'personas' && 'Cada persona cuenta en el primer requisito que le falta: computadora, correo, cuenta activa y licencia.',
+          tab === 'licencias' && 'Asignada significa vinculada a una cuenta; no confirma el uso de cada aplicación. La actividad corresponde al último ingreso de la cuenta. El ahorro estimado no duplica alertas y conserva la suite de mayor precio. Compradas y libres solo en inventario global: país Todos, sin filtros de empresa ni tipo.',
+          tab === 'calidad' && 'Qué datos faltan en RIP_TIC, para que TI los complete. Arriba, los campos más incompletos. Los gráficos por empresa solo cuentan los equipos con empresa registrada; el resto sale como «Sin empresa» y los ajenos al grupo como «Otro registro (revisar)».',
+          tab === 'calidad' && (snapshot.sources?.nomina?.files || []).map(file =>
+            `${file.company || 'Carga general'} · ${file.filename} · ${file.uploadedAt ? dateLabel(file.uploadedAt) : 'Sin fecha'} · ${file.people} personas${file.error ? ` · ${file.error}` : ''}`).join('\n'),
+        ].filter(Boolean).join('\n')} />
+      </div>
+      {!areaStatus(snapshot).available && <div className="alert">
+        Actualiza la nómina para calcular áreas y cobertura de personas.
+      </div>}
+      {tab === 'licencias' && snapshot.sources?.graph?.signInError && <p role="status">{snapshot.sources.graph.signInError}</p>}
+      {!licenseScope.accountsAvailable && tab === 'licencias' && <div className="hw-license-status" role="status">
+        Inventario disponible. Actualiza para consultar quién tiene cada licencia y su último ingreso.
+        <button type="button" className="hw-card-link" disabled={busy} onClick={() => update()}>Actualizar datos</button>
+      </div>}
       {tab === 'calidad' && <div className="hw-sources">
-        <Help text="Qué datos faltan en RIP_TIC, para que TI los complete. Arriba, los campos más incompletos. Los gráficos por empresa solo cuentan los equipos con empresa registrada; el resto sale como «Sin empresa» y los ajenos al grupo como «Otro registro (revisar)». Abajo, la fecha de la última lectura de cada fuente." />
         {Object.entries(snapshot.sources || {}).map(([key, source]) => (
           <span key={key} className={source.error ? 'hw-source-error' : ''}>
             {key === 'nomina' ? 'Nómina' : key === 'graph' ? 'Microsoft 365' : 'RIP_TIC'}:
             {' '}{source.error || dateLabel(source.generatedAt)}
-            {key === 'nomina' && source.files?.length > 0 && <Help text={source.files.map(file =>
-              `${file.company || 'Carga general'} · ${file.filename} · ${file.uploadedAt ? dateLabel(file.uploadedAt) : 'Sin fecha'} · ${file.people} personas${file.error ? ` · ${file.error}` : ''}`).join('\n')} />}
+
           </span>
         ))}
       </div>}
@@ -410,7 +427,7 @@ export default function HardwarePage() {
           ))}
         </div>
       </>}
-      {!['resumen', 'explorar', 'cierre'].includes(tab) && viewMode === 'tables' && <>
+      {!['resumen', 'explorar', 'cierre'].includes(tab) && viewMode === 'tables' && <div className="hx-tables-panel">
         {sectionTables.length > 1 && <nav className="segmented hw-table-picker" role="tablist" aria-label="Tablas de la sección">
           {sectionTables.map(table => <button key={table.id} type="button" role="tab"
             aria-selected={table.id === activeTable?.id}
@@ -420,11 +437,11 @@ export default function HardwarePage() {
           </button>)}
         </nav>}
         {activeTable && <Table key={activeTable.id} {...activeTable} filename={`hardware-${activeTable.id}`} fill />}
-      </>}
+      </div>}
       {tab === 'explorar' && <Explorer config={explorer} onChange={setExplorer}
-        data={data} period={period} onSave={saveExplorer}
+        data={data} period={period} onDrill={drill} onSave={companyRules.features.personalCards ? saveExplorer : undefined}
         saving={saving || !preferencesReady} />}
-      {tab === 'resumen' && views.length > 0 && <section className="hw-personal">
+      {tab === 'resumen' && companyRules.features.personalCards && views.length > 0 && <section className="hw-personal">
         <div className="hw-toolbar">
           <h2>Mis tarjetas</h2>
           <button type="button" className="btn" disabled={saving || !preferencesReady || !views.length}

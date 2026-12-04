@@ -64,10 +64,10 @@ export default function InvoiceCompanies({ items, groups, invoiceCompanies, onSa
     <div className="hwc-table-wrap hwc-invoices" role="region" aria-label="Facturas por empresa" tabIndex={0}>
       <table className="hwc-table">
         <thead><tr>
-          <th className="hwc-check"><input type="checkbox" aria-label="Seleccionar todas las facturas visibles" checked={allSelected}
+          <th scope="col" className="hwc-check"><input type="checkbox" aria-label="Seleccionar todas las facturas visibles" checked={allSelected}
             onChange={() => setSelected(allSelected ? [] : rows.map(row => row.invoice))} /></th>
-          <th>Factura</th><th>Fecha</th><th className="num">Equipos</th><th className="num">Valor USD</th>
-          <th>Hoy figura como</th><th>Empresa compradora</th>
+          <th scope="col">Factura</th><th scope="col">Fecha</th><th scope="col" className="num">Equipos</th><th scope="col" className="num">Valor USD</th>
+          <th scope="col">Hoy figura como</th><th scope="col">Empresa compradora</th>
         </tr></thead>
         <tbody>{rows.map(row => {
           const changed = (assigned[row.invoice] || '') !== (source[row.invoice] || '');

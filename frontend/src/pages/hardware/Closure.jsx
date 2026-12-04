@@ -117,7 +117,7 @@ export default function Closure({ canEdit }) {
         {closed ? 'Cerrado' : 'Borrador'}</span>}
       {canEdit && data && <button type="button" className="btn btn-ghost" disabled={saving}
         onClick={() => save(closed ? { reopen: true } : { close: true })}>{closed ? 'Reabrir' : 'Cerrar mes'}</button>}
-      <Help text="El cierre queda guardado en la base de la Mesa. «Cerrar mes» lo congela: el informe ya no cambia aunque cambie RIP_TIC. «Reabrir» permite corregirlo." />
+      <Help asButton text={`El cierre queda guardado en la base de la Mesa. «Cerrar mes» lo congela: el informe ya no cambia aunque cambie RIP_TIC. «Reabrir» permite corregirlo.${HELP[section] ? `\n${HELP[section]}` : ''}`} />
       <button type="button" className="btn btn-primary hw-closure-word" disabled={loading || !data || exporting} onClick={exportWord}>
         {exporting ? 'Generando…' : 'Descargar Word'}</button>
     </header>
@@ -128,7 +128,6 @@ export default function Closure({ canEdit }) {
             className={`segmented-btn ${section === key ? 'active' : ''} ${count === 0 ? 'hw-chip-empty' : ''}`}
             onClick={() => setSection(key)}>{label}{count != null && !loading && <b>{count}</b>}</button>)}
       </nav>
-      {HELP[section] && <Help text={HELP[section]} />}
     </div>
     {error && <div className="alert" role="alert">{error}</div>}
     {data?.stale && <div className="alert" role="status">RIP_TIC no respondió: se muestra lo guardado el {shortDate(data.generatedAt)}.</div>}
@@ -141,7 +140,7 @@ export default function Closure({ canEdit }) {
       <div className="hw-closure-scroll">
         <table className="hw-table hw-closure-table">
           <thead><tr>{['Código', 'Custodio', 'Proveedor', 'Envío', 'Retorno', 'Motivo', 'Tiempo est.', 'Estado', 'Costo', 'Último proyecto', '']
-            .map(head => <th key={head}>{head}</th>)}</tr></thead>
+            .map(head => <th scope="col" key={head}>{head}</th>)}</tr></thead>
           <tbody>
             {model.repairs.map(row => <RepairRow key={row.key} row={row} saving={saving || !editable} onSave={saveRepair}
               onRemove={target => save({ removeExtra: target.id })} />)}

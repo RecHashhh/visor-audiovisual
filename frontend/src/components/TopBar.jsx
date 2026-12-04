@@ -23,6 +23,8 @@ export default function TopBar({ onMenuClick, title, settings, mayLeave = () => 
 
   return (
     <header className="topbar">
+      {title === 'Hardware' && <Link className="hx-hub-back" to="/"
+        onClick={event => { if (!event.defaultPrevented && !mayLeave()) event.preventDefault() }}>‹ Volver al Hub</Link>}
       {title ? <div className="topbar-module"><img className="only-light" src="/brands/ripconciv/centrada-positivo-azul.png" alt="RIPCONCIV" /><img className="only-dark" src="/brands/ripconciv/centrada-blanco.png" alt="RIPCONCIV" /><span>{title}</span></div> : <button
         type="button"
         className="topbar-menu-btn"
@@ -35,14 +37,14 @@ export default function TopBar({ onMenuClick, title, settings, mayLeave = () => 
       </button>}
       <div className="topbar-sep" />
       <div className="topbar-user">
-        <Link className="btn btn-ghost" to="/" onClick={event => { if (!event.defaultPrevented && !mayLeave()) event.preventDefault() }}>Módulos</Link>
+        {title !== 'Hardware' && <Link className="btn btn-ghost" to="/" onClick={event => { if (!event.defaultPrevented && !mayLeave()) event.preventDefault() }}>Módulos</Link>}
         {settings && <Link
           className={`icon-btn${settings.active ? ' icon-btn-active' : ''}`}
           to={settings.href}
           onClick={event => { if (!event.defaultPrevented && !mayLeave()) event.preventDefault() }}
-          aria-label={settings.active ? 'Volver al tablero' : 'Configuración'}
+          aria-label={title === 'Hardware' ? 'Configuración' : settings.active ? 'Volver al tablero' : 'Configuración'}
           aria-current={settings.active ? 'page' : undefined}
-          title={settings.active ? 'Volver al tablero' : 'Configuración'}
+          title={title === 'Hardware' ? 'Configuración' : settings.active ? 'Volver al tablero' : 'Configuración'}
         >
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round">
             <circle cx="12" cy="12" r="3" />

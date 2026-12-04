@@ -38,7 +38,7 @@ export default function GroupCompanies({ companies, consortia, items, onSave, sa
     onDiscard={discard} problem={dirty && invalid ? 'Revisa las filas marcadas' : ''}>
     <div className="hwc-table-wrap">
       <table className="hwc-table">
-        <thead><tr><th>Nombre corto</th><th>RUC</th><th className="num">Equipos</th><th aria-label="Acciones" /></tr></thead>
+        <thead><tr><th scope="col">Nombre corto</th><th scope="col">RUC</th><th scope="col" className="num">Equipos</th><th scope="col" aria-label="Acciones" /></tr></thead>
         <tbody>
           {rows.map((row, index) => <tr key={row._key}>
             <td><input value={row.shortName} maxLength={80} aria-label={`Nombre corto de empresa ${index + 1}`} disabled={saving}
