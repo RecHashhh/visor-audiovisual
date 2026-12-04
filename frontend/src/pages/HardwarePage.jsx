@@ -307,7 +307,7 @@ export default function HardwarePage() {
   }
 
   return <div className="hw-page hx-page">
-    <header className="hx-page-header">
+    <header className={`hx-page-header${configMode ? ' hx-page-header-sticky' : ''}`}>
       <div className="hx-heading-row">
         <div>
           {configMode && <Link className="hx-back-board" to="/hardware"

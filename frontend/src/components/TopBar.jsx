@@ -42,9 +42,9 @@ export default function TopBar({ onMenuClick, title, settings, mayLeave = () => 
           className={`icon-btn${settings.active ? ' icon-btn-active' : ''}`}
           to={settings.href}
           onClick={event => { if (!event.defaultPrevented && !mayLeave()) event.preventDefault() }}
-          aria-label={title === 'Hardware' ? 'Configuración' : settings.active ? 'Volver al tablero' : 'Configuración'}
+          aria-label={settings.active ? 'Salir de Administración' : 'Administración'}
           aria-current={settings.active ? 'page' : undefined}
-          title={title === 'Hardware' ? 'Configuración' : settings.active ? 'Volver al tablero' : 'Configuración'}
+          title={settings.active ? 'Salir de Administración' : 'Administración'}
         >
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round">
             <circle cx="12" cy="12" r="3" />
