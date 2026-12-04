@@ -106,43 +106,62 @@ export default function HardwareChart({
     // Barra con el extremo de datos redondeado 4 px y la base recta, apoyada en el eje.
     const barPath = (x, y, w, h, flat = false) => {
       const r = flat ? 0 : Math.max(0, Math.min(4, w / 2, h / 2));
-      if (!w || !h) return '';
+      if (!(w > 0) || !(h > 0)) return '';
       return horizontal ?
         `M${x},${y}H${x + w - r}Q${x + w},${y} ${x + w},${y + r}V${y + h - r}Q${x + w},${y + h} ${x + w - r},${y + h}H${x}Z` :
         `M${x},${y + h}V${y + r}Q${x},${y} ${x + r},${y}H${x + w - r}Q${x + w},${y} ${x + w},${y + r}V${y + h}Z`;
     };
-    const surface = css.getPropertyValue('--hx-surface').trim() || '#ffffff';
     const fitHeight = Math.max(120, target);
 
     // Waffle: un cuadro por unidad (persona), color por estado; leyenda con cifras a la derecha.
     if (kind === 'waffle') {
       const total = d3.sum(data, row => row.count) || 1;
-      const legendWidth = width >= 360 ? Math.min(210, width * .42) : 0;
+      const legendWidth = width >= 360 ? Math.min(300, width * .58) : 0;
+      const probe = root.append('text').style('font-size', '11px');
+      const measure = value => { probe.text(value); return probe.node().getComputedTextLength(); };
+      const legendSpace = legendWidth || width;
+      const valueWidth = Math.max(...data.map(row => measure(`${format(row.count)} · ${Math.round(100 * row.count / total)} %`)));
+      const textWidth = Math.max(20, legendSpace - valueWidth - 32);
+      const lines = data.map(row => {
+        const words = `${row.icon ? row.icon + ' ' : ''}${fullLabel(row.label)}`.split(' ');
+        const result = [''];
+        for (const word of words) {
+          const candidate = [result.at(-1), word].filter(Boolean).join(' ');
+          if (result.at(-1) && measure(candidate) > textWidth) result.push(word);
+          else result[result.length - 1] = candidate;
+        }
+        return result;
+      });
+      probe.remove();
+      const rowHeights = lines.map(line => Math.max(22, line.length * 14 + 8));
+      const legendHeight = d3.sum(rowHeights);
+      const waffleHeight = Math.max(fitHeight, legendHeight + (legendWidth ? 4 : 70));
       const gridWidth = width - legendWidth - (legendWidth ? 14 : 0);
-      const gridHeight = legendWidth ? fitHeight - 4 : fitHeight - 22 * data.length;
+      const gridHeight = legendWidth ? waffleHeight - 4 : waffleHeight - legendHeight - 8;
       let cols = Math.max(10, Math.round(Math.sqrt(total * gridWidth / Math.max(40, gridHeight))));
       let size = Math.min(gridWidth / cols, gridHeight / Math.ceil(total / cols));
       while (Math.ceil(total / cols) * size > gridHeight && cols < total) { cols += 1; size = gridWidth / cols; }
       const gap = size > 7 ? 1.5 : 1;
       const cells = data.flatMap(row => d3.range(row.count).map(() => row));
-      root.attr('viewBox', `0 0 ${width} ${fitHeight}`).attr('height', fitHeight);
+      root.attr('viewBox', `0 0 ${width} ${waffleHeight}`).attr('height', waffleHeight);
       accessible(root.append('g').selectAll('rect').data(cells).join('rect')
         .attr('x', (_, i) => (i % cols) * size).attr('y', (_, i) => Math.floor(i / cols) * size)
         .attr('width', Math.max(1, size - gap)).attr('height', Math.max(1, size - gap)).attr('rx', size > 8 ? 1.5 : 0)
         .attr('fill', row => row.color || colors[data.indexOf(row) % colors.length]))
         .attr('tabindex', (_, i) => i === 0 ? 0 : -1); // un solo punto de tabulación; la leyenda también es navegable
       const legend = root.append('g').attr('transform', legendWidth ?
-        `translate(${gridWidth + 14},${Math.max(0, (fitHeight - data.length * 22) / 2)})` :
+        `translate(${gridWidth + 14},${Math.max(0, (waffleHeight - legendHeight) / 2)})` :
         `translate(0,${Math.ceil(total / cols) * size + 8})`);
       const item = accessible(legend.selectAll('g').data(data).join('g')
-        .attr('transform', (_, i) => `translate(0,${i * 22})`).style('cursor', 'pointer'));
+        .attr('transform', (_, i) => `translate(0,${d3.sum(rowHeights.slice(0, i))})`).style('cursor', 'pointer'));
+      item.append('title').text(describe);
       item.append('rect').attr('width', 10).attr('height', 10).attr('y', 3).attr('rx', 2)
         .attr('fill', (row, i) => row.color || colors[i % colors.length]);
       item.append('text').attr('x', 16).attr('y', 12).attr('fill', 'currentColor').style('font-size', '11px')
-        .text(row => truncateText(`${row.icon ? row.icon + ' ' : ''}${fullLabel(row.label)}`, (legendWidth || width) - 70, value => {
-          const probe = root.append('text').style('font-size', '11px').text(value);
-          const length = probe.node().getComputedTextLength(); probe.remove(); return length;
-        }));
+        .each(function (_, index) {
+          d3.select(this).selectAll('tspan').data(lines[index]).join('tspan')
+            .attr('x', 16).attr('dy', (_, i) => i ? 14 : 0).text(line => line);
+        });
       item.append('text').attr('x', (legendWidth || width) - 4).attr('y', 12).attr('text-anchor', 'end')
         .attr('fill', ink).style('font-size', '11px').style('font-weight', 700)
         .text(row => `${format(row.count)} · ${Math.round(100 * row.count / total)} %`);
@@ -198,7 +217,6 @@ export default function HardwareChart({
     root.attr('viewBox', `0 0 ${width} ${chartHeight}`).attr('height', chartHeight);
     const labelMap = new Map(data.map((row, i) => [row.label, layout.displayed[i]]));
     const label = value => labelMap.get(value) ?? fullLabel(value);
-    probe.remove();
     const g = root.append('g')
       .attr('transform', `translate(${margin.left},${margin.top})`);
     const band = d3.scaleBand().domain(data.map(row => row.label))
@@ -218,7 +236,10 @@ export default function HardwareChart({
       .call(node => node.selectAll('line,path')
         .attr('stroke', axisColor).attr('opacity', .35));
     const ticks = data.map(row => row.label).filter((_, i) => (data.length - 1 - i) % layout.every === 0);
-    const tickCount = unit === 'usd' ? 4 : Math.min(4, Math.ceil(maximum));
+    const tickWidth = Math.max(...scale.ticks(4).map(value => measure(format(value)))) + 12;
+    const tickCount = horizontal ? Math.max(1, Math.min(4, Math.floor(w / tickWidth), Math.ceil(maximum))) :
+      unit === 'usd' ? 4 : Math.min(4, Math.ceil(maximum));
+    probe.remove();
     const xAxis = g.append('g').attr('transform', `translate(0,${h})`);
     axis(xAxis, horizontal ?
       d3.axisBottom(scale).ticks(tickCount).tickFormat(format) :
@@ -264,7 +285,6 @@ export default function HardwareChart({
           ...row, count: row.series?.[key] || 0, seriesName: key,
         }));
         accessible(g.append('g').attr('fill', colors[series.indexOf(key) % colors.length])
-          .attr('stroke', surface).attr('stroke-width', 1)
           .selectAll('path').data(points).join('path')
           .attr('d', row => barPath(band(row.label) + inner(key), scale(row.count), inner.bandwidth(), h - scale(row.count))));
       });
@@ -278,11 +298,15 @@ export default function HardwareChart({
           count: point[1] - point[0], seriesName: layer.key,
         }));
         accessible(g.append('g').attr('fill', colors[series.indexOf(layer.key) % colors.length])
-          .attr('stroke', surface).attr('stroke-width', 1) // 2 px de separación entre segmentos
           .selectAll('path').data(points).join('path')
-          .attr('d', row => horizontal ?
-            barPath(scale(row.lower), band(row.label), scale(row.upper) - scale(row.lower), band.bandwidth(), topKey(row) !== layer.key) :
-            barPath(band(row.label), scale(row.upper), band.bandwidth(), scale(row.lower) - scale(row.upper), topKey(row) !== layer.key)));
+          .attr('d', row => {
+            // El hueco pertenece al segmento: 2 px reales, sin contornos sobre el extremo redondeado.
+            const length = Math.abs(scale(row.upper) - scale(row.lower));
+            const gap = row.lower > 0 ? Math.min(2, length) : 0;
+            return horizontal ?
+              barPath(scale(row.lower) + gap, band(row.label), length - gap, band.bandwidth(), topKey(row) !== layer.key) :
+              barPath(band(row.label), scale(row.upper), band.bandwidth(), length - gap, topKey(row) !== layer.key);
+          }));
       });
     } else {
       accessible(g.selectAll('path.hx-bar').data(data).join('path').attr('class', 'hx-bar')
@@ -304,7 +328,7 @@ export default function HardwareChart({
     }
   }, [data, width, kind, onSelect, theme, target, fit, unit, max, series]);
 
-  return <div ref={host} className={`hw-chart${fit ? ' hw-chart-fit' : ''}`}>
+  return <div ref={host} className={`hw-chart${fit ? ' hw-chart-fit' : ''}${kind === 'waffle' ? ' hx-waffle' : ''}`}>
     {title && <h3>{title}</h3>}
     <span className="hx-sr-only" role="img" aria-label={`${ariaLabel || title || 'Gráfico de hardware'}: ${data.map(row => `${row.label}: ${unit === 'usd' ? usd(row.count) : number(row.count)}`).join('; ')}`} />
     <div ref={plot} className="hw-chart-plot">

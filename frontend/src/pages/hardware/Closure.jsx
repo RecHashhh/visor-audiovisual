@@ -3,10 +3,12 @@ import { api } from '../../utils/api';
 import { msalInstance } from '../../authConfig';
 import Help from '../../components/Help';
 import SearchSelect from '../../components/SearchSelect';
-import { Table } from './HardwareTable';
+import { Table, ColumnResize, useColumnWidths } from './HardwareTable';
 import { COLUMNS, REPAIR_STATES, SECTIONS, closureRows, monthLabel, previousMonth, shortDate } from './closureModel';
 
 const EMPTY_EXTRA = { code: '', type: 'LAPTOP', name: '', project: '', supplier: '', sentAt: '', returnedAt: '', reason: '', estimate: '', state: 'Pendiente', cost: '' };
+const REPAIR_HEADS = ['Código', 'Custodio', 'Proveedor', 'Envío', 'Retorno', 'Motivo', 'Tiempo est.', 'Estado', 'Costo', 'Último proyecto', ''];
+const REPAIR_WIDTHS = [110, 220, 240, 125, 125, 240, 140, 180, 130, 260, 100];
 const HELP = {
   purchases: 'Laptops y CPU con fecha de compra en el mes (RIP_TIC).',
   repairs: 'Equipos asignados a un proveedor (RUC) en RIP_TIC con uso «Envío a reparación». Motivo, tiempo estimado, estado y costo los completa TI aquí. Si un equipo se envió sin cambiar su custodia, agrégalo como reparación no registrada.',
@@ -24,11 +26,11 @@ function RepairRow({ row, saving, onSave, onRemove }) {
     if (['reason', 'estimate', 'state', 'cost'].some(key => String(next[key] ?? '') !== String(row[key] ?? ''))) onSave(next);
   };
   return <tr>
-    <td>{row.code}{row.source === 'Manual' && <small className="hw-closure-tag" title="No está en RIP_TIC">manual</small>}</td>
-    <td>{row.name}</td>
-    <td>{row.supplier}</td>
-    <td>{shortDate(row.sentAt)}</td>
-    <td>{shortDate(row.returnedAt)}</td>
+    <td title={row.code}><span className="hx-cell-cut">{row.code}{row.source === 'Manual' && <small className="hw-closure-tag" title="No está en RIP_TIC">manual</small>}</span></td>
+    <td title={row.name}><span className="hx-cell-cut">{row.name}</span></td>
+    <td title={row.supplier}><span className="hx-cell-cut">{row.supplier}</span></td>
+    <td title={shortDate(row.sentAt)}><span className="hx-cell-cut">{shortDate(row.sentAt)}</span></td>
+    <td title={shortDate(row.returnedAt)}><span className="hx-cell-cut">{shortDate(row.returnedAt)}</span></td>
     <td><input aria-label={`Motivo ${row.code}`} value={draft.reason || ''} maxLength={300} disabled={saving}
       onChange={e => set('reason', e.target.value)} onBlur={() => commit()} /></td>
     <td><input className="hw-closure-short" aria-label={`Tiempo estimado ${row.code}`} value={draft.estimate || ''} maxLength={60}
@@ -38,7 +40,7 @@ function RepairRow({ row, saving, onSave, onRemove }) {
       onChange={value => { const next = { ...draft, state: value }; setDraft(next); commit(next); }} /></td>
     <td><input className="hw-closure-short" aria-label={`Costo ${row.code}`} type="number" min="0" step="0.01" value={draft.cost ?? ''}
       disabled={saving} onChange={e => set('cost', e.target.value)} onBlur={() => commit()} /></td>
-    <td>{row.project}</td>
+    <td title={row.project}><span className="hx-cell-cut">{row.project}</span></td>
     <td>{row.source === 'Manual' && <button type="button" className="hw-card-link" disabled={saving}
       onClick={() => onRemove(row)}>Quitar</button>}</td>
   </tr>;
@@ -72,6 +74,8 @@ export default function Closure({ canEdit }) {
   const [adding, setAdding] = useState(false);
   const [notes, setNotes] = useState('');
   const [exporting, setExporting] = useState(false);
+  const { widths, setWidth, startResize } = useColumnWidths('hx-cierre-reparaciones');
+  const repairWidths = REPAIR_HEADS.map((_, index) => widths[index] || REPAIR_WIDTHS[index]);
 
   useEffect(() => {
     let live = true;
@@ -138,9 +142,12 @@ export default function Closure({ canEdit }) {
         columns={COLUMNS[section]} fill />}
     {!loading && data && section === 'repairs' && <>
       <div className="hw-closure-scroll">
-        <table className="hw-table hw-closure-table">
-          <thead><tr>{['Código', 'Custodio', 'Proveedor', 'Envío', 'Retorno', 'Motivo', 'Tiempo est.', 'Estado', 'Costo', 'Último proyecto', '']
-            .map(head => <th scope="col" key={head}>{head}</th>)}</tr></thead>
+        <table className="hw-table hw-closure-table" style={{ tableLayout: 'fixed', width: repairWidths.reduce((total, width) => total + width, 0), minWidth: '100%' }}>
+          <colgroup>{repairWidths.map((width, index) => <col key={index} style={{ width }} />)}</colgroup>
+          <thead><tr>{REPAIR_HEADS.map((head, index) => <th scope="col" key={head} title={head} style={{ width: repairWidths[index] }}>
+            <div className="hx-th"><span className="hx-th-label">{head}</span></div>
+            <ColumnResize label={head} column={index} setWidth={setWidth} startResize={startResize} />
+          </th>)}</tr></thead>
           <tbody>
             {model.repairs.map(row => <RepairRow key={row.key} row={row} saving={saving || !editable} onSave={saveRepair}
               onRemove={target => save({ removeExtra: target.id })} />)}

@@ -370,7 +370,7 @@
 }
 /* En Administración la cabecera con «Volver al tablero» queda fija bajo la barra marina al bajar. */
 .hx-page-header-sticky { position: sticky; top: 56px; z-index: calc(var(--z-topbar) - 1); }
-.hx-page-header { margin: -16px -28px 14px; padding: 14px 28px 0; background: var(--hx-surface); border-bottom: 1px solid var(--hx-border); }
+.hx-page-header { margin: -16px calc(-28px / var(--hw-k, 1)) 14px; padding: 14px 28px 0; background: var(--hx-surface); border-bottom: 1px solid var(--hx-border); }
 .hx-heading-row { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 16px; padding-bottom: 12px; }
 .hx-heading-row h1 { margin: 0; font-size: 24px; line-height: 30px; font-weight: 700; letter-spacing: -.01em; }
 .hx-heading-row p { margin: 2px 0 0; font-size: 13px; color: var(--hx-muted); }
@@ -410,6 +410,8 @@
 .hx-kpi-group h2 { margin: 0; padding: 8px 18px 0; color: var(--hx-muted); font-size: 11px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; }
 .hx-kpi-cells { display: flex; }
 .hx-kpi { display: flex; flex: 1; flex-direction: column; align-items: flex-start; gap: 0; padding: 4px 18px 10px; border: 0; border-radius: 0; background: transparent; color: var(--hx-ink); text-align: left; font: inherit; }
+.hx-kpi { min-width: 0; }
+.hx-kpi > :is(span, strong) { max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
 .hx-kpi + .hx-kpi { border-left: 1px solid var(--hx-divider); }
 .hx-kpi > span { color: var(--hx-muted); font-size: 12px; line-height: 18px; font-weight: 600; white-space: nowrap; }
 .hx-kpi > strong { font-size: 24px; line-height: 30px; font-weight: 700; white-space: nowrap; font-variant-numeric: tabular-nums; }
@@ -422,6 +424,7 @@ button.hx-kpi:hover { background: var(--hx-hover); }
 .hx-card-unit { flex: none; color: var(--hx-muted); font-size: 11px; }
 .hw-page .hw-card > header .hw-card-link { margin-left: auto; }
 .hw-page .hw-card-link { min-height: 24px; color: var(--hx-accent); font-size: 12px; font-weight: 600; }
+.hw-page .hw-card > header .hw-card-link { flex-shrink: 0; }
 .hw-page .hw-card > .hw-chart { padding: 8px 12px 6px; }
 .hw-page .hw-card > small { flex: none; margin: auto 0 0; padding: 7px 16px; border-top: 1px solid var(--hx-divider); color: var(--hx-muted); font-size: 11px; }
 .hw-page .hw-chart { display: flex; flex-direction: column; min-height: 0; }
@@ -447,14 +450,15 @@ button.hx-kpi:hover { background: var(--hx-hover); }
 .hw-page .hw-table .hx-th-label { min-width: 0; max-width: 150px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: left; }
 .hw-page .hw-table th[style] .hx-th-label { max-width: none; flex: 1; }
 .hw-page .hw-table th .hw-colfilter-btn { flex: none; margin-left: 2px; }
-.hw-page .hw-table .hx-col-resize { position: absolute; top: 0; right: -4px; width: 8px; height: 100%; cursor: col-resize; z-index: 2; touch-action: none; }
+.hw-page .hw-table .hx-col-resize { position: absolute; top: 0; right: 0; width: 8px; height: 100%; cursor: col-resize; z-index: 2; touch-action: none; }
 .hw-page .hw-table .hx-col-resize::after { content: ''; position: absolute; top: 25%; bottom: 25%; left: 3px; width: 2px; border-radius: 1px; background: transparent; }
 .hw-page .hw-table th:hover .hx-col-resize::after { background: var(--hx-border); }
 .hw-page .hw-table .hx-col-resize:is(:hover, :focus-visible)::after { background: var(--hx-focus); top: 0; bottom: 0; }
 .hw-page .hw-table .hx-col-resize:focus-visible { outline: none; }
 .hw-page .hw-table td { white-space: nowrap; line-height: 1.35; }
 .hw-page .hw-table .hw-col-wrap { min-width: 0; max-width: none; white-space: nowrap; }
-.hw-page .hw-table .hx-cell-cut { display: block; max-width: 240px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hw-page .hw-table .hx-cell-cut { display: block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hw-page .hw-closure-table td > :is(input, .ss-root) { min-width: 0; max-width: 100%; width: 100%; box-sizing: border-box; }
 .hw-page .hw-table th { background: var(--hx-hover); color: var(--hx-muted); font-weight: 700; }
 .hw-page .hw-table th .hw-colfilter-btn { min-width: 18px; min-height: 18px; opacity: 1; }
 .hw-page .hw-table tbody tr:nth-child(even) td { background: transparent; }
@@ -501,6 +505,7 @@ button.hx-kpi:hover { background: var(--hx-hover); }
   .hw-page .hw-filters .ss-root { max-width: calc(100vw - 155px); }
   .hw-page .hw-table-head input { width: 100%; }
   .hw-page .hw-scroll, .hw-page .hw-closure-scroll { overflow-x: auto; }
+  .hw-page .hw-card:has(.hx-waffle) { height: auto; min-height: 244px; }
 }
 
 .hx-help { position: relative; cursor: help; }

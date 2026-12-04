@@ -21,12 +21,13 @@ export function chartTextLayout({ width, labels, numbers, horizontal, measure, u
   const step = plotWidth / Math.max(labels.length, 1);
   // Años: en vez de inclinar rótulos amontonados, se muestra uno de cada «every» (siempre el último).
   const years = labels.length > 1 && labels.every(label => /^\d{4}$/.test(label));
-  const every = !horizontal && years && longest + 8 > step ? Math.ceil((longest + 10) / step) : 1;
+  const every = !horizontal ? years ? Math.max(1, Math.ceil((longest + 10) / step)) :
+    Math.max(1, Math.ceil(24 / step)) : 1;
   const rotate = !horizontal && !years && longest + 8 > step;
   // El primer rótulo rotado debe terminar dentro del borde izquierdo.
   const labelWidth = horizontal ? Math.max(1, left - 12) : rotate ?
     Math.max(1, Math.min(labels.length > 12 ? 72 : 140, (left + step / 2 - 8) / Math.cos(Math.PI / 6))) :
-    Math.max(1, step - 8);
+    Math.max(1, step * every - 8);
   const displayed = labels.map(label => truncateText(label, labelWidth, measure));
   const bottom = horizontal ? 30 : rotate ?
     Math.ceil(Math.max(0, ...displayed.map(measure)) * .5 + 28) : 30;
