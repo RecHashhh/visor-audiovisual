@@ -1,5 +1,5 @@
 import { chartTextLayout, trimLeadingYears, truncateText } from './chartText.mjs';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { typeLabel } from '../../pages/hardware/v3Metrics.js';
 import * as d3 from 'd3';
 
@@ -37,15 +37,18 @@ export default function HardwareChart({
   const [theme, setTheme] = useState(0);
   const series = useMemo(() => [...new Set(input.flatMap(row => Object.keys(row.series || {})))], [input]);
 
-  useEffect(() => {
+  // Se mide antes de pintar: al cambiar de sección el gráfico no aparece primero pequeño y luego crece.
+  useLayoutEffect(() => {
+    setWidth(Math.max(1, host.current.clientWidth));
     const observer = new ResizeObserver(([entry]) =>
       setWidth(Math.max(1, entry.contentRect.width)));
     observer.observe(host.current);
     return () => observer.disconnect();
   }, []);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!fit) return undefined;
+    setPlotHeight(Math.max(60, Math.floor(plot.current.clientHeight)));
     const observer = new ResizeObserver(([entry]) =>
       setPlotHeight(Math.max(60, Math.floor(entry.contentRect.height))));
     observer.observe(plot.current);
@@ -61,7 +64,7 @@ export default function HardwareChart({
     return () => observer.disconnect();
   }, []);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     const root = d3.select(svg.current);
     root.selectAll('*').remove();
     root.style('font-family', 'Manrope, sans-serif');

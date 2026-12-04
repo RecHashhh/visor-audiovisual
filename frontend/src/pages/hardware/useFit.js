@@ -21,6 +21,7 @@ export function useFit(ref, enabled, min, deps = []) {
       setHeight(previous => previous === null || Math.abs(previous - next) > 1 ? next : previous);
     };
     const schedule = () => { cancelAnimationFrame(frame); frame = requestAnimationFrame(fit); };
+    fit(); // antes de pintar: al cambiar de sección no se ve un cuadro con el alto anterior
     schedule();
     window.addEventListener('resize', schedule);
     return () => { cancelAnimationFrame(frame); window.removeEventListener('resize', schedule); };
