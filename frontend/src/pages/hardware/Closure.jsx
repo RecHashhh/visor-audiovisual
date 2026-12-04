@@ -110,7 +110,7 @@ export default function Closure({ canEdit }) {
   return <section className="hw-closure">
     <header className="hw-closure-head">
       <h2>Cierre de {monthLabel(month)}</h2>
-      <label>Mes <input type="month" value={month} max={previousMonth(new Date(Date.now() + 31 * 864e5))}
+      <label>Mes <input type="month" className="hx-month-pick" title="Elegir mes" onClick={e => e.currentTarget.showPicker?.()} value={month} max={previousMonth(new Date(Date.now() + 31 * 864e5))}
         onChange={e => e.target.value && setMonth(e.target.value)} /></label>
       {data && <span className={`hw-closure-status ${closed ? 'is-closed' : ''}`}
         title={closed ? `Cerrado por ${data.closedBy || '—'} el ${shortDate(data.closedAt)}` : 'Se actualiza con RIP_TIC hasta cerrarlo'}>

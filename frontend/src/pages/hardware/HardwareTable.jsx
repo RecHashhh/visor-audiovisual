@@ -5,10 +5,14 @@ import { applyFilters, distinctValues } from './tableFilter';
 import { typeLabel } from './v3Metrics';
 import { number, usd } from '../../components/charts/HardwareCharts';
 
-// Columnas cuyo texto más largo supera esto se ajustan en varias líneas; el resto no se corta.
+// Celdas con más texto que esto se cortan con «…» y muestran el texto completo al pasar el ratón.
 const WRAP_AT = 24;
 // Encabezados largos: letra un poco menor; nunca se parten en dos líneas.
 const LONG_HEAD = 18;
+
+// Fechas ISO con hora (2026-12-03T01:18:16+00:00) se muestran como 2026-12-03 01:18.
+const ISO = /^(\d{4}-\d{2}-\d{2})T(\d{2}:\d{2})(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:?\d{2})?$/;
+const isoDate = text => { const match = typeof text === 'string' && text.match(ISO); return match ? (match[2] === '00:00' ? match[1] : `${match[1]} ${match[2]}`) : text; };
 
 // fill: la tabla ocupa el alto restante de la ventana, sin desplazar la página.
 export function Table({
@@ -21,17 +25,16 @@ export function Table({
 }) {
   const [query, setQuery] = useState(''),
     [hiddenColumns, setHiddenColumns] = useState(new Set()),
-    [selected, setSelected] = useState(new Set()),
     [order, setOrder] = useState(null),
     [page, setPage] = useState(0),
     [filters, setFilters] = useState({}),
     [menu, setMenu] = useState(null); // { key, anchor } del filtro de columna abierto
   const scroller = useRef(null);
   // Otra tabla en el mismo lugar: sus filtros no aplican.
-  useEffect(() => { setFilters({}); setMenu(null); setOrder(null); setPage(0); setSelected(new Set()); setHiddenColumns(new Set()); }, [title]);
+  useEffect(() => { setFilters({}); setMenu(null); setOrder(null); setPage(0); setHiddenColumns(new Set()); }, [title]);
   const value = (row, col) => col[2] ? col[2](row) :
     ['value', 'monthlyCost', 'saving'].includes(col[0]) ? usd(row[col[0]]) :
-      col[0] === 'type' ? typeLabel(row[col[0]]) : row[col[0]] ?? '';
+      col[0] === 'type' ? typeLabel(row[col[0]]) : isoDate(row[col[0]] ?? '');
   const searched = rows.filter(row => columns.some(column =>
     String(value(row, column)).toLocaleLowerCase('es').includes(query.toLocaleLowerCase('es'))));
   const filtered = applyFilters(searched, columns, filters, value);
@@ -89,12 +92,6 @@ export function Table({
   const hidden = filtered.length ? columns.filter(c => !shown.includes(c)) : [];
   const visible = (filtered.length ? shown : columns).filter(column => !hiddenColumns.has(column[0]));
   const wraps = new Set(visible.filter(c => pageRows.some(r => String(value(r, c)).length > WRAP_AT)).map(c => c[0]));
-  const toggleRow = row => setSelected(previous => {
-    const next = new Set(previous), index = rows.indexOf(row);
-    if (next.has(index)) next.delete(index); else next.add(index);
-    return next;
-  });
-  const allPageSelected = pageRows.length > 0 && pageRows.every(row => selected.has(rows.indexOf(row)));
   return <section className={`hw-table-section${fill ? ' hw-table-fill' : ''}`}>
   <div className="hw-toolbar hw-table-head">
     <h3>
@@ -130,13 +127,6 @@ export function Table({
       <table className="hw-table">
         <thead>
           <tr>
-            <th scope="col" className="hx-row-select"><input type="checkbox" aria-label="Seleccionar las filas de esta página"
-              checked={allPageSelected} ref={input => { if (input) input.indeterminate = !allPageSelected && pageRows.some(row => selected.has(rows.indexOf(row))); }}
-              onChange={() => setSelected(previous => {
-                const next = new Set(previous);
-                pageRows.forEach(row => { if (allPageSelected) next.delete(rows.indexOf(row)); else next.add(rows.indexOf(row)); });
-                return next;
-              })} /></th>
             {visible.map(c => <th scope="col" key={c[0]} className={c[1].length > LONG_HEAD ? 'hw-th-long' : undefined}
               aria-sort={order?.key === c[0] ? order.dir === 1 ? 'ascending' : 'descending' : 'none'}>
               <button onClick={() => {
@@ -159,20 +149,17 @@ export function Table({
           </tr>
         </thead>
         <tbody>
-          {pageRows.map((r, i) => <tr key={i} className={selected.has(rows.indexOf(r)) ? 'hx-row-selected' : undefined}>
-            <td className="hx-row-select"><input type="checkbox" checked={selected.has(rows.indexOf(r))}
-              aria-label={`Seleccionar ${String(r.code || r.cedula || value(r, columns[0]) || '').trim() || `fila ${currentPage * limit + i + 1}`}`}
-              onChange={() => toggleRow(r)} /></td>
-            {visible.map(c => <td key={c[0]} className={wraps.has(c[0]) ? 'hw-col-wrap' : undefined}>
-              {c[3] ? c[3](value(r, c)) : value(r, c)}
-            </td>)}
+          {pageRows.map((r, i) => <tr key={i}>
+            {visible.map(c => { const text = value(r, c); return <td key={c[0]} className={wraps.has(c[0]) ? 'hw-col-wrap' : undefined}
+              title={typeof text === 'string' && text.length > WRAP_AT ? text : undefined}>
+              {wraps.has(c[0]) ? <span className="hx-cell-cut">{c[3] ? c[3](text) : text}</span> : c[3] ? c[3](text) : text}
+            </td>; })}
           </tr>)}
         </tbody>
       </table>
     </div> : <p className="hw-empty">Sin registros{activeFilters.length ? ' con estos filtros' : ''}</p>}
   <footer className="hx-table-footer">
-    <span role="status">{selected.size ? `${number(selected.size)} filas seleccionadas` : `${number(filtered.length)} registros`}</span>
-    {selected.size > 0 && <button type="button" className="hw-card-link" onClick={() => setSelected(new Set())}>Quitar selección</button>}
+    <span role="status">{number(filtered.length)} registros</span>
     <div className="hw-pager" aria-label="Páginas">
       <button className="btn btn-sm" aria-label="Página anterior" disabled={!currentPage} onClick={() => setPage(currentPage - 1)}>‹</button>
       <span>{currentPage + 1} / {pages}</span>

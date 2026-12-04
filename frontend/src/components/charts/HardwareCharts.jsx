@@ -9,8 +9,8 @@ export const number = value => new Intl.NumberFormat('es-CO', {
 export const usd = value => '$' + number(value);
 const MONTHS_SHORT = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
 export const PALETTE = [
-  '#192d96', '#c26a0e', '#1c6b3a', '#b42318',
-  '#8b5cf6', '#64748b', '#ec4899', '#0f8a7e',
+  '#5a78d1', '#c98232', '#3f9a6b', '#cf5c50',
+  '#8b78d0', '#7d8aa5', '#c96b98', '#2f968c',
 ];
 
 // Los segmentos entregan etiqueta, serie y registro para abrir el detalle exacto.
@@ -68,7 +68,7 @@ export default function HardwareChart({
     setTip(null);
     if (!data.length) return;
     const css = getComputedStyle(host.current);
-    const colors = PALETTE.map((color, index) => index === 0 ? css.getPropertyValue('--hx-accent').trim() || color : color);
+    const colors = PALETTE.map((color, index) => index === 0 ? css.getPropertyValue('--hx-chart').trim() || color : color);
     const axisColor = css.getPropertyValue('--text-dim').trim() || '#64748b';
     const format = unit === 'usd' ? usd : number;
     const horizontal = ['horizontal', 'funnel'].includes(kind);
@@ -135,32 +135,34 @@ export default function HardwareChart({
 
     // Calendario: filas (pólizas, garantías) × semanas; intensidad = cantidad que vence esa semana.
     if (kind === 'calendar') {
-      const weeks = data[0]?.weeks?.length || 0;
-      const labelWidth = 70, gap = 3;
-      const cellWidth = Math.max(4, (width - labelWidth - gap * (weeks - 1)) / weeks);
-      const cellHeight = Math.max(14, Math.min(40, (fitHeight - 22 - gap * (data.length - 1)) / data.length));
-      const height = data.length * (cellHeight + gap) + 20;
-      const peak = d3.max(data.flatMap(row => row.weeks.map(week => week.count))) || 1;
-      const accent = css.getPropertyValue('--accent').trim() || '#192d96';
-      const empty = css.getPropertyValue('--bg3').trim() || '#eef0f5';
-      const shade = d3.scaleSequential(d3.interpolateRgb(d3.color(accent).copy({ opacity: .18 }) + '', accent)).domain([1, peak]);
-      root.attr('viewBox', `0 0 ${width} ${height}`).attr('height', height);
-      data.forEach((row, r) => {
-        const y = r * (cellHeight + gap);
-        root.append('text').attr('x', 0).attr('y', y + cellHeight / 2 + 4).attr('fill', 'currentColor')
-          .style('font-size', '11px').text(row.label);
-        accessible(root.append('g').selectAll('rect')
-          .data(row.weeks.map(week => ({ ...week, label: week.week, seriesName: row.label })))
-          .join('rect').attr('x', (_, i) => labelWidth + i * (cellWidth + gap)).attr('y', y)
-          .attr('width', cellWidth).attr('height', cellHeight).attr('rx', 2)
-          .attr('fill', week => week.count ? shade(week.count) : empty));
+      // Como el diseño aprobado: 26 semanas en 2 filas de 13, la cifra dentro de cada celda y azul suave.
+      const first = data[0]?.weeks || [];
+      const weeks = first.map((week, i) => {
+        const parts = data.map(row => ({ name: row.label, count: row.weeks[i]?.count || 0 }));
+        return { ...week, label: week.week, count: d3.sum(parts, part => part.count),
+          tooltip: parts.filter(part => part.count).map(part => `${part.name} ${format(part.count)}`).join(' · ') };
       });
-      const months = data[0].weeks.map((week, i) => ({ week, i })).filter(({ week }, i) =>
-        i === 0 || week.week.slice(5, 7) !== data[0].weeks[i - 1].week.slice(5, 7));
-      root.append('g').selectAll('text').data(months).join('text')
-        .attr('x', ({ i }) => labelWidth + i * (cellWidth + gap)).attr('y', height - 4)
-        .attr('fill', 'currentColor').style('font-size', '11px')
-        .text(({ week }) => MONTHS_SHORT[Number(week.week.slice(5, 7)) - 1]);
+      const cols = Math.min(13, weeks.length || 1), rowsCount = Math.ceil(weeks.length / cols), gap = 4;
+      const cellWidth = (width - gap * (cols - 1)) / cols;
+      const cellHeight = Math.max(26, Math.min(48, (fitHeight - 22 - gap * (rowsCount - 1)) / rowsCount));
+      const height = rowsCount * (cellHeight + gap) + 18;
+      const peak = d3.max(weeks, week => week.count) || 1;
+      const base = d3.color(css.getPropertyValue('--hx-chart').trim() || '#5a78d1');
+      const empty = css.getPropertyValue('--hx-hover').trim() || '#f2f4f7';
+      const shade = count => { const tone = base.copy({ opacity: .12 + .43 * count / peak }); return tone + ''; };
+      const dayLabel = value => { const [, m, d] = String(value).split('-'); return `${Number(d)} ${MONTHS_SHORT[Number(m) - 1]}`; };
+      root.attr('viewBox', `0 0 ${width} ${height}`).attr('height', height);
+      const cell = accessible(root.append('g').selectAll('g').data(weeks).join('g')
+        .attr('transform', (_, i) => `translate(${(i % cols) * (cellWidth + gap)},${Math.floor(i / cols) * (cellHeight + gap)})`));
+      cell.append('rect').attr('width', cellWidth).attr('height', cellHeight).attr('rx', 3)
+        .attr('fill', week => week.count ? shade(week.count) : empty)
+        .attr('stroke', week => week.count ? base.copy({ opacity: .45 }) + '' : 'var(--hx-divider, #e1e5ec)');
+      cell.filter(week => week.count).append('text').attr('x', cellWidth / 2).attr('y', cellHeight / 2 + 4)
+        .attr('text-anchor', 'middle').attr('fill', ink).style('font-size', '12px').style('font-weight', 700)
+        .text(week => format(week.count));
+      if (weeks.length) root.append('g').selectAll('text').data([weeks[0], weeks.at(-1)]).join('text')
+        .attr('x', (_, i) => i ? width : 0).attr('y', height - 3).attr('text-anchor', (_, i) => i ? 'end' : 'start')
+        .attr('fill', 'currentColor').style('font-size', '11px').text(week => dayLabel(week.week));
       return;
     }
     const probe = root.append('text').style('font-size', '11px').attr('visibility', 'hidden');

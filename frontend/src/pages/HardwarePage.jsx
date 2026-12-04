@@ -10,7 +10,6 @@ import { DEFAULT_PRICES } from './hardware/licensePrices';
 import { hardwareSettings, hardwareViews } from './hardware/preferences';
 import { scopeLicenses } from './hardware/licenseScope';
 import { typeLabel } from './hardware/v3Metrics';
-import LicenseInventory from './hardware/LicenseInventory.jsx';
 import Closure from './hardware/Closure.jsx';
 import { useEffect, useRef, useState } from 'react';
 import { Link, useLocation, useOutletContext } from 'react-router-dom';
@@ -419,7 +418,6 @@ export default function HardwarePage() {
       {tab === 'cierre' && !scope && <Closure canEdit={hasCap(me, 'hardware')} />}
       {!['explorar', 'cierre'].includes(tab) && (tab === 'resumen' || viewMode === 'charts') && <>
         <SectionKpis tab={tab} canRecover={canRecover} data={data} period={period} snapshot={snapshot} model={model} onOpen={openKpi} />
-        {tab === 'licencias' && <LicenseInventory scope={licenseScope} />}
         <div className={`hw-cards${fitCards ? ' hw-cards-fit' : ''}`} ref={cardsRef}
           style={fitCards && cardsHeight ? { height: cardsHeight } : undefined}>
           {visibleCards.map((config, index) => (
