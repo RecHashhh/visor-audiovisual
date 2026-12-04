@@ -56,22 +56,28 @@ export function extendMesa(model, snapshot, data, period, today, equipmentColumn
   const expiring = insured.filter(row => row.policyDays <= 90).sort((a, b) => a.policyDays - b.policyDays);
   const warrantySoon = active.filter(row => row.warranty === 'Vence en 90 días').sort((a, b) => a.warrantyDays - b.warrantyDays);
 
-  // Calendario de vencimientos: 26 semanas desde el lunes actual, pólizas y garantías por semana.
+  // Vencimientos: 26 semanas desde el lunes actual, pólizas y garantías por semana.
   const monday = new Date(today); monday.setHours(0, 0, 0, 0); monday.setDate(monday.getDate() - ((monday.getDay() + 6) % 7));
   const weekOf = value => {
     const days = daysUntil(value, monday);
     return days === null || days < 0 || days >= 26 * 7 ? null :
       new Date(+monday + Math.floor(days / 7) * 7 * 86400000).toISOString().slice(0, 10);
   };
+  const MONTHS = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
+  const weekLabel = week => `${Number(week.slice(8, 10))} ${MONTHS[Number(week.slice(5, 7)) - 1]}`;
   const due = [
     ...insured.map(row => ({ ...row, expiryKind: 'Pólizas', expiryWeek: weekOf(row.insuredTo) })),
     ...active.map(row => ({ ...row, expiryKind: 'Garantías', expiryWeek: row.warranty === 'Sin dato' ? null : weekOf(row.warrantyUntil) })),
-  ].filter(row => row.expiryWeek);
+  ].filter(row => row.expiryWeek).map(row => ({ ...row, expiryWeekLabel: weekLabel(row.expiryWeek) }));
   const weeks = Array.from({ length: 26 }, (_, i) => new Date(+monday + i * 7 * 86400000).toISOString().slice(0, 10));
-  const calendarCard = card('Vencimientos de las próximas 26 semanas', 'seguros', due, 'expiryWeek', {
-    kind: 'calendar', wide: true,
-    chart: [...(hasInsurance ? ['Pólizas'] : []), 'Garantías'].map(kind => ({ label: kind,
-      weeks: weeks.map(week => ({ week, count: due.filter(row => row.expiryKind === kind && row.expiryWeek === week).length })) })),
+  const kinds = [...(hasInsurance ? ['Pólizas'] : []), 'Garantías'];
+  // Barras apiladas por semana (lunes): pólizas y garantías que vencen.
+  const calendarCard = card('Vencimientos de las próximas 26 semanas', 'seguros', due, 'expiryWeekLabel', {
+    kind: 'stacked', wide: true, seriesField: 'expiryKind',
+    chart: weeks.map(week => {
+      const series = Object.fromEntries(kinds.map(kind => [kind, due.filter(row => row.expiryKind === kind && row.expiryWeek === week).length]));
+      return { label: weekLabel(week), count: Object.values(series).reduce((total, value) => total + value, 0), series };
+    }),
   });
 
   // Seguros y garantías

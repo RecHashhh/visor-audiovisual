@@ -237,10 +237,11 @@ export default function HardwarePage() {
     if (config.detailRows) {
       const rows = config.qualityFields ? config.detailRows.find(row => row.label === label)?.missingRows ||
         config.detailRows.flatMap(row => row.missingRows) : config.detailRows.filter(row =>
-          !label || (Array.isArray(row[config.dimension]) ? row[config.dimension].includes(label) : row[config.dimension] === label));
+          (!label || (Array.isArray(row[config.dimension]) ? row[config.dimension].includes(label) : row[config.dimension] === label)) &&
+          (!series || !config.seriesField || row[config.seriesField] === series));
       setTab(config.section);
       setModes(previous => ({ ...previous, [config.section]: 'tables' }));
-      setFilter({ label: label || config.name, section: config.section,
+      setFilter({ label: [label || config.name, config.seriesField && series].filter(Boolean).join(' · '), section: config.section,
         customTable: { id: 'detail', title: config.name, rows, columns: config.detailColumns } });
       return;
     }

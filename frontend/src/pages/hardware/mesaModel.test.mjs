@@ -42,8 +42,8 @@ test('con datos: KPI de seguros, sede y pedidos del período', () => {
   assert.equal(model.tables.proyectos[0].rows.find(row => row.site === 'Loja').laptops, 1);
   assert.deepEqual(model.cards.compras[0].chart.map(row => row.label), ['Aprobado', 'Entregado']);
   const calendar = model.cards.seguros[0];
-  assert.equal(calendar.kind, 'calendar');
-  assert.deepEqual(calendar.chart.map(row => row.label), ['Pólizas', 'Garantías']);
-  assert.equal(calendar.chart[0].weeks.length, 26);
-  assert.equal(calendar.chart[0].weeks[2].count, 1); // póliza al 20-nov: semana del 16-nov (lunes 2, 9, 16)
+  assert.equal(calendar.kind, 'stacked');
+  assert.equal(calendar.chart.length, 26);
+  assert.equal(calendar.chart[2].label, '16 nov');
+  assert.equal(calendar.chart[2].series['Pólizas'], 1); // póliza al 20-nov: semana del 16-nov (lunes 2, 9, 16)
 });
