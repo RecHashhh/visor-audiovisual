@@ -14,6 +14,10 @@ const LONG_HEAD = 18;
 const ISO = /^(\d{4}-\d{2}-\d{2})T(\d{2}:\d{2})(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:?\d{2})?$/;
 const isoDate = text => { const match = typeof text === 'string' && text.match(ISO); return match ? (match[2] === '00:00' ? match[1] : `${match[1]} ${match[2]}`) : text; };
 
+// Anchos que la persona arrastró, por tabla; se recuerdan en este navegador.
+const widthsKey = title => `hx-col-widths:${title}`;
+const loadWidths = title => { try { return JSON.parse(localStorage.getItem(widthsKey(title))) || {}; } catch { return {}; } };
+
 // fill: la tabla ocupa el alto restante de la ventana, sin desplazar la página.
 export function Table({
   title,
@@ -28,10 +32,11 @@ export function Table({
     [order, setOrder] = useState(null),
     [page, setPage] = useState(0),
     [filters, setFilters] = useState({}),
-    [menu, setMenu] = useState(null); // { key, anchor } del filtro de columna abierto
+    [menu, setMenu] = useState(null), // { key, anchor } del filtro de columna abierto
+    [widths, setWidths] = useState(() => loadWidths(title));
   const scroller = useRef(null);
   // Otra tabla en el mismo lugar: sus filtros no aplican.
-  useEffect(() => { setFilters({}); setMenu(null); setOrder(null); setPage(0); setHiddenColumns(new Set()); }, [title]);
+  useEffect(() => { setFilters({}); setMenu(null); setOrder(null); setPage(0); setHiddenColumns(new Set()); setWidths(loadWidths(title)); }, [title]);
   const value = (row, col) => col[2] ? col[2](row) :
     ['value', 'monthlyCost', 'saving'].includes(col[0]) ? usd(row[col[0]]) :
       col[0] === 'type' ? typeLabel(row[col[0]]) : isoDate(row[col[0]] ?? '');
@@ -83,6 +88,21 @@ export function Table({
     anchor.href = url; anchor.download = filename + '.xml'; anchor.click();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
   };
+  const setWidth = (key, width) => setWidths(previous => {
+    const next = { ...previous };
+    if (width) next[key] = Math.max(56, Math.min(640, Math.round(width))); else delete next[key];
+    try { localStorage.setItem(widthsKey(title), JSON.stringify(next)); } catch { /* sin almacenamiento: solo esta sesión */ }
+    return next;
+  });
+  // Arrastrar el borde derecho del encabezado, como en Excel; doble clic vuelve al ancho automático.
+  const startResize = (event, key) => {
+    event.preventDefault();
+    const handle = event.currentTarget, start = event.clientX, base = handle.parentElement.offsetWidth;
+    handle.setPointerCapture(event.pointerId);
+    const move = e => setWidth(key, base + e.clientX - start);
+    const stop = () => { handle.removeEventListener('pointermove', move); handle.removeEventListener('pointerup', stop); handle.removeEventListener('pointercancel', stop); };
+    handle.addEventListener('pointermove', move); handle.addEventListener('pointerup', stop); handle.addEventListener('pointercancel', stop);
+  };
   const maxHeight = useFit(scroller, fill, 220, [rows, query, page, order?.key, filters]);
   const pages = Math.max(1, Math.ceil(filtered.length / limit));
   const currentPage = Math.min(page, pages - 1);
@@ -127,9 +147,11 @@ export function Table({
       <table className="hw-table">
         <thead>
           <tr>
-            {visible.map(c => <th scope="col" key={c[0]} className={c[1].length > LONG_HEAD ? 'hw-th-long' : undefined}
+            {visible.map(c => <th scope="col" key={c[0]} className={c[1].length > LONG_HEAD ? 'hw-th-long' : undefined} title={c[1]}
+              style={widths[c[0]] ? { width: widths[c[0]], minWidth: widths[c[0]], maxWidth: widths[c[0]] } : undefined}
               aria-sort={order?.key === c[0] ? order.dir === 1 ? 'ascending' : 'descending' : 'none'}>
-              <button onClick={() => {
+              <div className="hx-th">
+              <button className="hx-th-label" onClick={() => {
                   setOrder({
                     key: c[0],
                     dir: order?.key === c[0] ? -order.dir : 1
@@ -145,6 +167,15 @@ export function Table({
                 onClick={event => { const anchor = event.currentTarget; setMenu(menu?.key === c[0] ? null : { key: c[0], anchor }); }}>
                 <svg viewBox="0 0 12 12" aria-hidden="true"><path d={filters[c[0]] ? 'M1.5 2h9L7 6.2V10L5 9V6.2z' : 'M2.5 4.5 6 8l3.5-3.5'} /></svg>
               </button>
+              </div>
+              <span className="hx-col-resize" role="separator" aria-orientation="vertical" tabIndex={0}
+                aria-label={`Ancho de ${c[1]}: arrastra o usa las flechas; doble clic restablece`}
+                onPointerDown={event => startResize(event, c[0])} onDoubleClick={() => setWidth(c[0], null)}
+                onKeyDown={event => {
+                  if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
+                  event.preventDefault();
+                  setWidth(c[0], event.currentTarget.parentElement.offsetWidth + (event.key === 'ArrowRight' ? 16 : -16));
+                }} />
             </th>)}
           </tr>
         </thead>
@@ -152,7 +183,8 @@ export function Table({
           {pageRows.map((r, i) => <tr key={i}>
             {visible.map(c => { const text = value(r, c); return <td key={c[0]} className={wraps.has(c[0]) ? 'hw-col-wrap' : undefined}
               title={typeof text === 'string' && text.length > WRAP_AT ? text : undefined}>
-              {wraps.has(c[0]) ? <span className="hx-cell-cut">{c[3] ? c[3](text) : text}</span> : c[3] ? c[3](text) : text}
+              {widths[c[0]] || wraps.has(c[0]) ? <span className="hx-cell-cut" style={widths[c[0]] ? { maxWidth: widths[c[0]] - 20 } : undefined}>
+                {c[3] ? c[3](text) : text}</span> : c[3] ? c[3](text) : text}
             </td>; })}
           </tr>)}
         </tbody>
