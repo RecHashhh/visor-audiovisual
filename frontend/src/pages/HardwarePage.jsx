@@ -285,7 +285,7 @@ export default function HardwarePage() {
   const cardRows = Math.max(1, Math.ceil(cardCount / cardCols));
   const fitCards = !!snapshot && tab !== 'explorar' && !configMode && (tab === 'resumen' || viewMode === 'charts') &&
     cardCols > 1 && !(tab === 'resumen' && companyRules.features.personalCards && views.length);
-  const cardsHeight = useFit(cardsRef, fitCards, cardRows * 200 + (cardRows - 1) * 20,
+  const cardsHeight = useFit(cardsRef, fitCards, cardRows * 260 + (cardRows - 1) * 14,
     [tab, viewMode, cardCount, cardCols, company, type, period, filter, busy]);
 
   // Enlace desde la Mesa: todos los tipos, sin el recorte LAPTOP/CPU/MONITOR del tablero.
